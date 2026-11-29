@@ -1,0 +1,66 @@
+{
+  "celery": {
+    "beat": {
+      "poll-pending-loan-status": {
+        "schedule": "900.0",
+        "task": "app.tasks.loan_poll.poll_pending_loan_status"
+      }
+    },
+    "queue": "loan-service",
+    "tasks": [
+      "app.tasks.loan_poll.poll_pending_loan_status"
+    ]
+  },
+  "routes": [
+    {
+      "endpoint": "routes.admin_loans.list_active_loans",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/loans"
+    },
+    {
+      "endpoint": "routes.loans.apply_for_loan",
+      "methods": [
+        "POST"
+      ],
+      "path": "/loans/apply"
+    },
+    {
+      "endpoint": "routes.loans.bank_partners",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loans/bank-partners"
+    },
+    {
+      "endpoint": "routes.loans.my_loans",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loans/me"
+    },
+    {
+      "endpoint": "routes.loans.loan_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loans/{loan_id}"
+    },
+    {
+      "endpoint": "routes.loans.loan_repayments",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loans/{loan_id}/repayments"
+    },
+    {
+      "endpoint": "routes.webhooks.bank_webhook",
+      "methods": [
+        "POST"
+      ],
+      "path": "/webhooks/bank"
+    }
+  ],
+  "service": "loan-service"
+}

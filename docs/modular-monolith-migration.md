@@ -15,7 +15,7 @@ item is merged, and add a dated line to the [Progress log](#progress-log).
 | Phase | What | Status | PR(s) |
 |---|---|---|---|
 | 0 | Prep: decisions, branches, this doc | 🟢 Done | — |
-| 1 | Skeleton: one app, one worker, guard-rail tests | 🟡 In progress | — |
+| 1 | Skeleton: one app, one worker, guard-rail tests | 🟡 Built, PR awaiting merge | see Phase 1 |
 | 2 | Move the 8 services in as modules, one at a time | ⚪ Not started | — |
 | 3 | Replace the 2 internal HTTP calls with in-process calls | ⚪ Not started | — |
 | 4 | Infrastructure: Docker, compose, Kong, Railway, CI | ⚪ Not started | — |
@@ -92,7 +92,7 @@ tables. Reads of shared tables that already exist are catalogued in Phase 3.
 
 ## Things that must NOT change during the migration
 
-- **Public URLs.** All 139 routes keep their exact method + path, so the
+- **Public URLs.** All 131 module routes (plus `/health`) keep their exact method + path, so the
   frontend and its BFF proxies are untouched.
 - **Celery task names and queue names.** Tasks already sitting in Redis, and
   every cross-module `send_task`, depend on them.
@@ -148,14 +148,17 @@ backend/
 └── tests/<module>/
 ```
 
-- [ ] `backend/` package, `ENABLED_MODULES` setting, empty FastAPI app with one `/health`
-- [ ] One Celery app + one beat, with `task_routes` preserving each module's old queue
-- [ ] `migrate` command that runs every module's Alembic history in a fixed safe order (realtor + loan before transaction; fixes the cold-database ordering trap)
-- [ ] Guard-rail tests:
-  - [ ] route table equals the microservices route snapshot (139 routes, no duplicate method + path)
-  - [ ] task registry equals the microservices task-name snapshot, each on its old queue
+*(Built on `feature/SCRUM-253-p1-skeleton`, **PR #271** into the integration branch; tick each box when it merges.)*
+
+- [ ] `backend/` package, `ENABLED_MODULES` setting, dispatcher with one `/health` — built (`maiplot/main.py`, `core/dispatch.py`, `core/modules.py`)
+- [ ] One Celery app + one beat, with routing that keeps each module's old queue — built (`core/celery.py`, `maiplot/worker.py`)
+- [ ] `migrate` command that runs every module's Alembic history in a fixed safe order (realtor + loan before transaction; fixes the cold-database ordering trap) — built (`maiplot/migrate.py`; `scripts/migrate-all.sh` now also runs moved modules at the same position)
+- [ ] Guard-rail tests — built (`tests/contract/`):
+  - [ ] route table equals the microservices route snapshot (**131** module routes; the 8 per-service `/health` endpoints are now one core `/health`). No duplicate method + path, and no route can be captured by another module's route pattern: checked against the snapshots and passing today
+  - [ ] task registry equals the microservices task-name snapshot (20 tasks), each on its old queue
   - [ ] app boots with every single module enabled alone
-- [ ] `import-linter` contracts in CI
+- [ ] `import-linter` contracts in CI — built (one contract: core never imports the composition roots)
+- [ ] Shared telemetry (providers set once per process, every module app instrumented) and one shared DB engine — built (`core/telemetry.py`, `core/db.py`)
 
 **Done when:** the skeleton boots with zero modules, CI runs the guard-rail tests (they activate per module as each one moves in, so CI stays green), and the old `services/` tree is untouched.
 
@@ -256,3 +259,4 @@ Nothing merges to `main` until every box is ticked.
 
 - **2026-11-29** — Pros/cons reviewed; modular monolith + Supabase Frankfurt approved. Tag `microservices-v1`, branch `archive/microservices` and integration branch `feature/SCRUM-253-modular-monolith` created at `9c07646`. Tracking doc written. Railway staging is still offline (since 2026-10-19).
 - **2026-11-29** — Phase 0 closed: backend freeze on `main` agreed; no real data, so Supabase starts empty. Phase 1 plan written; work starts on `feature/SCRUM-253-p1-skeleton`.
+- **2026-11-29** — Phase 1 skeleton built on `feature/SCRUM-253-p1-skeleton` (10 tasks, 57 tests passing + 2 that switch on as modules arrive). Findings: 131 module routes and 20 tasks recorded as the contract; **no cross-service route overlap**, so the dispatcher cannot misroute; FastAPI ships its own private default-lifespan class (handled). PR #271 into the integration branch.

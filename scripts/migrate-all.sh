@@ -52,12 +52,22 @@ SERVICES=(
 
 for svc in "${SERVICES[@]}"; do
     printf '\n==> Migrating %s\n' "$svc"
-    (
-        cd "services/$svc"
-        # Invoke via `python -m alembic` rather than the alembic shim so
-        # Windows App Control doesn't block the spawned alembic.exe.
-        uv run python -m alembic upgrade head
-    )
+    if [[ -d "services/$svc" ]]; then
+        (
+            cd "services/$svc"
+            # Invoke via `python -m alembic` rather than the alembic shim so
+            # Windows App Control doesn't block the spawned alembic.exe.
+            uv run python -m alembic upgrade head
+        )
+    else
+        # Moved into the monolith (SCRUM-253): same Alembic history, same
+        # alembic_version_<service> table, run at the SAME position in this
+        # order so cross-module foreign keys still find their tables.
+        (
+            cd backend
+            ENABLED_MODULES="${svc%-service}" uv run python -m maiplot.migrate
+        )
+    fi
 done
 
 printf '\nAll migrations complete.\n'

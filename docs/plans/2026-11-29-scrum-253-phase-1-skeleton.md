@@ -106,7 +106,7 @@ Module packages (added in Phase 2) each provide `maiplot/<name>/module.py` with 
 - [ ] **Step 1: Write failing tests:** `test_extract_routes_skips_core_paths_and_strips_package` (a FastAPI app built in the test with `/health`, `GET /items`, `POST /items` → two records, `endpoint == "test_contract_extract.list_items"` once the test module's own name is stripped); `test_extract_celery_lists_only_package_tasks_and_beat` (a `Celery("t")` with one task named `"x.y"` defined in the test module and a beat entry `{"e": {"task": "x.y", "schedule": 60.0}}` → `{"tasks": ["x.y"], "beat": {"e": {"task": "x.y", "schedule": "60.0"}}}`).
 - [ ] **Step 2: Run them**, expect FAIL. **Step 3: Implement** `contract.py`.
 - [ ] **Step 4: Implement `scripts/snapshot_contract.py`**: for each `services/<svc>/`, run a subprocess with `cwd=<svc dir>`, a clean env (`PATH`, `SYSTEMROOT`, `PYTHONPATH=<svc dir>;<backend dir>;<inherited PYTHONPATH>`, `OTEL_SDK_DISABLED=true`) and `python -c` code that imports `app.main:app` (and `app.celery_app:celery_app` if present, after `celery_app.loader.import_default_modules()`), calls `extract_routes(app, "app")` / `extract_celery(celery_app, "app")`, reads `task_default_queue`, and prints JSON. Write `backend/tests/contract/snapshots/<svc>.json` with `indent=2` and sorted keys.
-- [ ] **Step 5: Generate** from `services/` (identical to tag `microservices-v1`): `python backend/scripts/snapshot_contract.py`. Expected: 8 files, **139 routes in total**, `celery: null` for auth and analytics, 6 queues equal to their service names.
+- [ ] **Step 5: Generate** from `services/` (identical to tag `microservices-v1`): `python backend/scripts/snapshot_contract.py`. Expected: 8 files, **131 routes in total** (139 decorators minus the eight `/health`; see ledger ruling), `celery: null` for auth and analytics, 6 queues equal to their service names.
 - [ ] **Step 6: Run** `cd backend && uv run pytest tests/core/test_contract_extract.py -v` → PASS. **Commit** `feat(SCRUM-253): contract extraction + microservices route/task snapshots`.
 
 ### Task 3: ModuleDispatcher
@@ -199,7 +199,7 @@ Routing rule (the algorithm, since tests don't pin the order): build one flat li
 All tests are parametrized over `available_modules()`. In Phase 1 that is empty, so they collect as skipped. Each Phase 2 PR activates them for its module.
 
 - [ ] **Step 1: Write:**
-  - `test_snapshots_cover_exactly_the_known_modules` (always runs): snapshot file stems == `{f"{n}-service" for n in MIGRATION_ORDER}`; total routes == 139.
+  - `test_snapshots_cover_exactly_the_known_modules` (always runs): snapshot file stems == `{f"{n}-service" for n in MIGRATION_ORDER}`; total routes == 131.
   - `test_routes_match_snapshot[name]`: `extract_routes(import_string(spec.app), spec.package) == snapshot["routes"]`.
   - `test_tasks_and_queue_match_snapshot[name]`: after `configure_celery([spec])`, `extract_celery(celery_app, spec.package)` equals the snapshot's tasks + beat, and every snapshot task routes to `snapshot["celery"]["queue"]`. Skip when the snapshot's `celery` is null, and assert `spec.task_modules == ()` in that case.
   - `test_dispatcher_sends_every_snapshot_route_to_its_module`: one `create_app()` with all available modules; for every route of every available module, build a sample path (`{x:int}` → `1`, any other `{x}` or `{x:conv}` → `00000000-0000-4000-8000-000000000000`) and assert `owner_of(method, sample) == name`.

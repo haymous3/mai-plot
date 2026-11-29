@@ -1,0 +1,167 @@
+{
+  "celery": {
+    "beat": {
+      "accrue-commissions-hourly": {
+        "schedule": "3600.0",
+        "task": "app.tasks.commission.run_commission_accrual"
+      },
+      "disburse-available-commissions": {
+        "schedule": "900.0",
+        "task": "app.tasks.disbursement.run_commission_disbursement"
+      },
+      "reassign-lapsed-inspections": {
+        "schedule": "600.0",
+        "task": "app.tasks.reassignment.run_inspection_reassignment"
+      }
+    },
+    "queue": "realtor-service",
+    "tasks": [
+      "app.tasks.commission.run_commission_accrual",
+      "app.tasks.disbursement.run_commission_disbursement",
+      "app.tasks.reassignment.run_inspection_reassignment"
+    ]
+  },
+  "routes": [
+    {
+      "endpoint": "routes.admin_inspections.create_inspection",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/inspections"
+    },
+    {
+      "endpoint": "routes.admin_inspections.assignable_realtors",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/inspections/assignable-realtors"
+    },
+    {
+      "endpoint": "routes.admin_reports.report_queue",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/inspections/reports/queue"
+    },
+    {
+      "endpoint": "routes.admin_inspections.unassigned_queue",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/inspections/unassigned"
+    },
+    {
+      "endpoint": "routes.admin_inspections.assign_inspection",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/inspections/{inspection_id}/assign"
+    },
+    {
+      "endpoint": "routes.admin_reports.review_report",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/inspections/{inspection_id}/report/review"
+    },
+    {
+      "endpoint": "routes.admin.review_queue",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/realtors/queue"
+    },
+    {
+      "endpoint": "routes.admin.review_realtor",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/realtors/{user_id}/review"
+    },
+    {
+      "endpoint": "routes.inspections.request_inspection",
+      "methods": [
+        "POST"
+      ],
+      "path": "/inspections"
+    },
+    {
+      "endpoint": "routes.inspections.assigned_realtor",
+      "methods": [
+        "GET"
+      ],
+      "path": "/inspections/by-transaction/{transaction_id}"
+    },
+    {
+      "endpoint": "routes.inspections.my_inspections",
+      "methods": [
+        "GET"
+      ],
+      "path": "/inspections/mine"
+    },
+    {
+      "endpoint": "routes.inspections.accept_inspection",
+      "methods": [
+        "POST"
+      ],
+      "path": "/inspections/{inspection_id}/accept"
+    },
+    {
+      "endpoint": "routes.inspections.propose_inspection_time",
+      "methods": [
+        "POST"
+      ],
+      "path": "/inspections/{inspection_id}/propose-time"
+    },
+    {
+      "endpoint": "routes.inspections.view_report",
+      "methods": [
+        "GET"
+      ],
+      "path": "/inspections/{inspection_id}/report"
+    },
+    {
+      "endpoint": "routes.inspections.submit_report",
+      "methods": [
+        "POST"
+      ],
+      "path": "/inspections/{inspection_id}/report"
+    },
+    {
+      "endpoint": "routes.realtors.register_realtor",
+      "methods": [
+        "POST"
+      ],
+      "path": "/realtors"
+    },
+    {
+      "endpoint": "routes.realtors.get_my_profile",
+      "methods": [
+        "GET"
+      ],
+      "path": "/realtors/me"
+    },
+    {
+      "endpoint": "routes.realtors.set_my_base_location",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/realtors/me/base-location"
+    },
+    {
+      "endpoint": "routes.realtors.my_commission",
+      "methods": [
+        "GET"
+      ],
+      "path": "/realtors/me/commission"
+    },
+    {
+      "endpoint": "routes.realtors.my_commission_history",
+      "methods": [
+        "GET"
+      ],
+      "path": "/realtors/me/commissions"
+    }
+  ],
+  "service": "realtor-service"
+}
