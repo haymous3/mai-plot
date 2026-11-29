@@ -27,7 +27,6 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-SNAPSHOTS = REPO / "backend" / "tests" / "contract" / "snapshots"
 
 _FROM = re.compile(r"(?m)^(\s*)from app(?=[\s.])")
 _IMPORT_DOTTED = re.compile(r"(?m)^(\s*)import app\.")
@@ -64,20 +63,20 @@ def leftovers(text: str, keep: frozenset[str]) -> list[tuple[int, str]]:
     return flagged
 
 
-def _git(*args: str) -> None:
-    subprocess.run(["git", *args], cwd=REPO, check=True)
-
-
-def _keep_for(service: str) -> frozenset[str]:
-    snapshot = json.loads((SNAPSHOTS / f"{service}.json").read_text(encoding="utf-8"))
+def _keep_for(repo: Path, service: str) -> frozenset[str]:
+    snapshots = repo / "backend" / "tests" / "contract" / "snapshots"
+    snapshot = json.loads((snapshots / f"{service}.json").read_text(encoding="utf-8"))
     celery = snapshot["celery"] or {"tasks": [], "beat": {}}
     return frozenset(celery["tasks"]) | {entry["task"] for entry in celery["beat"].values()}
 
 
-def main(service: str, name: str) -> None:
-    src = REPO / "services" / service
-    package = REPO / "backend" / "maiplot" / name
-    tests = REPO / "backend" / "tests" / name
+def main(service: str, name: str, repo: Path = REPO) -> None:
+    def _git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=repo, check=True)
+
+    src = repo / "services" / service
+    package = repo / "backend" / "maiplot" / name
+    tests = repo / "backend" / "tests" / name
     if not src.is_dir():
         sys.exit(f"{src} does not exist")
     if package.exists() or tests.exists():
@@ -88,19 +87,22 @@ def main(service: str, name: str) -> None:
     _git("mv", f"services/{service}/alembic.ini", f"backend/maiplot/{name}/alembic.ini")
     _git("mv", f"services/{service}/tests", f"backend/tests/{name}")
     if (package / "telemetry.py").exists():
-        _git("rm", "-q", f"backend/maiplot/{name}/telemetry.py")
+        # -f: `git mv` just staged this file, and plain `git rm` refuses staged
+        # files. It is an unmodified copy, and the original stays at tag
+        # microservices-v1.
+        _git("rm", "-q", "-f", f"backend/maiplot/{name}/telemetry.py")
     remaining = subprocess.run(
         ["git", "ls-files", f"services/{service}"],
-        cwd=REPO,
+        cwd=repo,
         check=True,
         capture_output=True,
         text=True,
     ).stdout.split()
     if remaining:
-        _git("rm", "-q", "-r", f"services/{service}")
+        _git("rm", "-q", "-r", "-f", f"services/{service}")
         print(f"removed from services/{service}: {', '.join(remaining)}")
 
-    keep = _keep_for(service)
+    keep = _keep_for(repo, service)
     report: list[str] = []
     for path in sorted([*package.rglob("*.py"), *tests.rglob("*.py")]):
         with path.open(encoding="utf-8", newline="") as handle:
@@ -110,7 +112,7 @@ def main(service: str, name: str) -> None:
             with path.open("w", encoding="utf-8", newline="") as handle:
                 handle.write(rewritten)
         for number, line in leftovers(rewritten, keep):
-            report.append(f"{path.relative_to(REPO)}:{number}: {line}")
+            report.append(f"{path.relative_to(repo)}:{number}: {line}")
 
     print(f"moved {service} -> maiplot.{name} ({len(keep)} Celery names protected)")
     print("lines that need a human look:" if report else "nothing left to review")

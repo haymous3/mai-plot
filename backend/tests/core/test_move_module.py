@@ -4,6 +4,8 @@ Celery task names or unrelated words."""
 from __future__ import annotations
 
 import importlib.util
+import json
+import subprocess
 from pathlib import Path
 from types import ModuleType
 
@@ -90,6 +92,52 @@ def test_idempotent(tool: ModuleType) -> None:
     source = 'from app.config import x\npatch("app.db.y")\n'
     once = _rewrite(tool, source)
     assert _rewrite(tool, once) == once
+
+
+def test_main_moves_a_service_end_to_end(tool: ModuleType, tmp_path: Path) -> None:
+    """A real run in a throwaway git repo (the first real run failed: `git rm`
+    refused the telemetry.py that `git mv` had just staged)."""
+
+    def git(*args: str) -> None:
+        subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
+
+    files = {
+        "services/demo-service/app/__init__.py": "",
+        "services/demo-service/app/main.py": (
+            "from app.telemetry import setup_telemetry\nfrom app.config import x\n"
+        ),
+        "services/demo-service/app/telemetry.py": "def setup_telemetry() -> None: ...\n",
+        "services/demo-service/migrations/env.py": "",
+        "services/demo-service/alembic.ini": "[alembic]\n",
+        "services/demo-service/tests/test_a.py": 'p = patch("app.config.x")\n',
+        "services/demo-service/conftest.py": "",
+        "services/demo-service/Dockerfile": "FROM scratch\n",
+        "backend/maiplot/__init__.py": "",
+        "backend/tests/contract/snapshots/demo-service.json": json.dumps({"celery": None}),
+    }
+    for relative, body in files.items():
+        target = tmp_path / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(body, encoding="utf-8")
+    git("init", "-q")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "test")
+    git("add", "-A")
+    git("commit", "-q", "-m", "init")
+
+    tool.main("demo-service", "demo", repo=tmp_path)
+
+    module = tmp_path / "backend" / "maiplot" / "demo"
+    assert not (tmp_path / "services" / "demo-service").exists()
+    assert not (module / "telemetry.py").exists()
+    assert (module / "alembic.ini").exists()
+    assert (module / "migrations" / "env.py").exists()
+    assert (module / "main.py").read_text(encoding="utf-8").splitlines() == [
+        "from maiplot.core.telemetry import setup_telemetry",
+        "from maiplot.demo.config import x",
+    ]
+    test_file = tmp_path / "backend" / "tests" / "demo" / "test_a.py"
+    assert 'patch("maiplot.demo.config.x")' in test_file.read_text(encoding="utf-8")
 
 
 def test_leftovers_flag_what_needs_a_human(tool: ModuleType) -> None:
