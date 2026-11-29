@@ -98,6 +98,21 @@ def test_tasks_and_queue_match_snapshot(name: str) -> None:
         assert routed["queue"].name == expected["queue"], task_name
 
 
+@pytest.mark.parametrize("name", MODULES)
+def test_enabled_modules_env_boots_only_that_module(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Split mode, the way the image runs it: ENABLED_MODULES=<name>."""
+    from maiplot.core import settings
+
+    monkeypatch.setenv("ENABLED_MODULES", name)
+    settings.get_core_settings.cache_clear()
+    try:
+        assert create_app().modules == (name,)
+    finally:
+        settings.get_core_settings.cache_clear()
+
+
 def test_dispatcher_sends_every_snapshot_route_to_its_module() -> None:
     app = create_app()
     misrouted = [
