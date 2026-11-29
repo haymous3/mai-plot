@@ -1,0 +1,77 @@
+{
+  "celery": {
+    "beat": {
+      "archive-old-notifications": {
+        "schedule": "86400.0",
+        "task": "app.tasks.archive.run_notification_archive"
+      }
+    },
+    "queue": "notification-service",
+    "tasks": [
+      "app.tasks.archive.run_notification_archive",
+      "app.tasks.email.send_email_notification",
+      "app.tasks.push.send_push_notification",
+      "app.tasks.sms.send_sms_notification",
+      "notifications.dispatch"
+    ]
+  },
+  "routes": [
+    {
+      "endpoint": "routes.notifications.list_notifications",
+      "methods": [
+        "GET"
+      ],
+      "path": "/notifications"
+    },
+    {
+      "endpoint": "routes.preferences.get_preferences",
+      "methods": [
+        "GET"
+      ],
+      "path": "/notifications/preferences"
+    },
+    {
+      "endpoint": "routes.preferences.update_preferences",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/notifications/preferences"
+    },
+    {
+      "endpoint": "routes.push.unregister_subscription",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/notifications/push/subscriptions"
+    },
+    {
+      "endpoint": "routes.push.register_subscription",
+      "methods": [
+        "POST"
+      ],
+      "path": "/notifications/push/subscriptions"
+    },
+    {
+      "endpoint": "routes.notifications.mark_all_read",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/notifications/read-all"
+    },
+    {
+      "endpoint": "routes.preferences.unsubscribe",
+      "methods": [
+        "GET"
+      ],
+      "path": "/notifications/unsubscribe"
+    },
+    {
+      "endpoint": "routes.notifications.mark_read",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/notifications/{notification_id}/read"
+    }
+  ],
+  "service": "notification-service"
+}

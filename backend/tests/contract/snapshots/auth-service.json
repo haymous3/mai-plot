@@ -1,0 +1,293 @@
+{
+  "celery": null,
+  "routes": [
+    {
+      "endpoint": "routes.admin.poa_queue",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/poa/queue"
+    },
+    {
+      "endpoint": "routes.admin.poa_document",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/poa/{user_id}/document"
+    },
+    {
+      "endpoint": "routes.admin.poa_review",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/poa/{user_id}/review"
+    },
+    {
+      "endpoint": "routes.admin_users.list_users",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/users"
+    },
+    {
+      "endpoint": "routes.admin_users.delete_user",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/admin/users/{user_id}"
+    },
+    {
+      "endpoint": "routes.admin_users.get_user",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/users/{user_id}"
+    },
+    {
+      "endpoint": "routes.admin_users.update_user",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/admin/users/{user_id}"
+    },
+    {
+      "endpoint": "routes.admin_users.clear_user_nin",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/admin/users/{user_id}/nin"
+    },
+    {
+      "endpoint": "routes.admin_users.get_user_nin",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/users/{user_id}/nin"
+    },
+    {
+      "endpoint": "routes.admin_users.set_user_nin",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/admin/users/{user_id}/nin"
+    },
+    {
+      "endpoint": "routes.admin_users.reveal_user_nin",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/users/{user_id}/nin/reveal"
+    },
+    {
+      "endpoint": "routes.admin_users.reactivate_user",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/users/{user_id}/reactivate"
+    },
+    {
+      "endpoint": "routes.admin_users.suspend_user",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/users/{user_id}/suspend"
+    },
+    {
+      "endpoint": "routes.auth.delete_account",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/account/delete"
+    },
+    {
+      "endpoint": "routes.auth.add_role",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/add-role"
+    },
+    {
+      "endpoint": "routes.auth.delete_avatar",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/auth/avatar"
+    },
+    {
+      "endpoint": "routes.auth.upload_avatar",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/avatar"
+    },
+    {
+      "endpoint": "routes.auth.save_buyer_profile",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/buyer/profile"
+    },
+    {
+      "endpoint": "routes.auth.change_password",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/change-password"
+    },
+    {
+      "endpoint": "routes.auth.login",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/login"
+    },
+    {
+      "endpoint": "routes.auth.logout",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/logout"
+    },
+    {
+      "endpoint": "routes.auth.get_me",
+      "methods": [
+        "GET"
+      ],
+      "path": "/auth/me"
+    },
+    {
+      "endpoint": "routes.auth.otp_resend",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/otp/resend"
+    },
+    {
+      "endpoint": "routes.auth.otp_verify",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/otp/verify"
+    },
+    {
+      "endpoint": "routes.auth.forgot_password",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/password/forgot"
+    },
+    {
+      "endpoint": "routes.auth.reset_password",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/password/reset"
+    },
+    {
+      "endpoint": "routes.auth.upload_poa",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/poa/upload"
+    },
+    {
+      "endpoint": "routes.auth.update_profile",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/profile"
+    },
+    {
+      "endpoint": "routes.auth.reauth",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/reauth"
+    },
+    {
+      "endpoint": "routes.auth.register",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/register"
+    },
+    {
+      "endpoint": "routes.auth.declare_seller_authority",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/seller/authority"
+    },
+    {
+      "endpoint": "routes.auth.seller_poa_status",
+      "methods": [
+        "GET"
+      ],
+      "path": "/auth/seller/poa-status"
+    },
+    {
+      "endpoint": "routes.auth.set_password",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/set-password"
+    },
+    {
+      "endpoint": "routes.auth.switch_role",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/switch-role"
+    },
+    {
+      "endpoint": "routes.auth.token_refresh",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/token/refresh"
+    },
+    {
+      "endpoint": "routes.auth.verify_bvn",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/verify/bvn"
+    },
+    {
+      "endpoint": "routes.auth.verify_email",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/verify/email"
+    },
+    {
+      "endpoint": "routes.auth.resend_verification_email",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/verify/email/resend"
+    },
+    {
+      "endpoint": "routes.auth.verify_nin",
+      "methods": [
+        "POST"
+      ],
+      "path": "/auth/verify/nin"
+    },
+    {
+      "endpoint": "routes.dev.latest_otp",
+      "methods": [
+        "GET"
+      ],
+      "path": "/dev/otp/latest"
+    },
+    {
+      "endpoint": "routes.internal.issue_registration_number",
+      "methods": [
+        "POST"
+      ],
+      "path": "/internal/realtors/{user_id}/registration-number"
+    }
+  ],
+  "service": "auth-service"
+}

@@ -1,0 +1,196 @@
+{
+  "celery": {
+    "beat": {
+      "disburse-seller-proceeds": {
+        "schedule": "3600.0",
+        "task": "app.tasks.seller_disbursement.run_seller_disbursement"
+      },
+      "reconcile-failed-payouts": {
+        "schedule": "3600.0",
+        "task": "app.tasks.payout_reconciliation.run_payout_reconciliation"
+      },
+      "sweep-lapsed-locks": {
+        "schedule": "900.0",
+        "task": "app.tasks.lock_sweep.run_lock_sweep"
+      },
+      "sweep-lapsed-offers": {
+        "schedule": "900.0",
+        "task": "app.tasks.offer_expiry_sweep.run_offer_expiry_sweep"
+      }
+    },
+    "queue": "transaction-service",
+    "tasks": [
+      "app.tasks.lock_sweep.run_lock_sweep",
+      "app.tasks.offer_expiry_sweep.run_offer_expiry_sweep",
+      "app.tasks.payout_reconciliation.run_payout_reconciliation",
+      "app.tasks.seller_disbursement.run_seller_disbursement",
+      "payments.credit_loan_disbursement",
+      "payments.disburse_commission",
+      "transactions.advance_loan_decision"
+    ]
+  },
+  "routes": [
+    {
+      "endpoint": "routes.escrow.approve",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/escrow/{payment_event_id}/approve"
+    },
+    {
+      "endpoint": "routes.escrow.get_ledger",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/escrow/{transaction_id}"
+    },
+    {
+      "endpoint": "routes.admin_deals.list_deals",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/transactions"
+    },
+    {
+      "endpoint": "routes.internal.user_active_deals",
+      "methods": [
+        "GET"
+      ],
+      "path": "/internal/users/{user_id}/active-deals"
+    },
+    {
+      "endpoint": "routes.offers.list_offers",
+      "methods": [
+        "GET"
+      ],
+      "path": "/offers"
+    },
+    {
+      "endpoint": "routes.offers.list_placed_offers",
+      "methods": [
+        "GET"
+      ],
+      "path": "/offers/placed"
+    },
+    {
+      "endpoint": "routes.payout_accounts.get_payout_account",
+      "methods": [
+        "GET"
+      ],
+      "path": "/payout-account"
+    },
+    {
+      "endpoint": "routes.payout_accounts.set_payout_account",
+      "methods": [
+        "PUT"
+      ],
+      "path": "/payout-account"
+    },
+    {
+      "endpoint": "routes.payout_accounts.resolve_payout_account",
+      "methods": [
+        "GET"
+      ],
+      "path": "/payout-account/resolve"
+    },
+    {
+      "endpoint": "routes.sales.list_sales",
+      "methods": [
+        "GET"
+      ],
+      "path": "/sales"
+    },
+    {
+      "endpoint": "routes.transactions.list_my_deals",
+      "methods": [
+        "GET"
+      ],
+      "path": "/transactions"
+    },
+    {
+      "endpoint": "routes.transactions.create_offer",
+      "methods": [
+        "POST"
+      ],
+      "path": "/transactions"
+    },
+    {
+      "endpoint": "routes.transactions.my_active_deals",
+      "methods": [
+        "GET"
+      ],
+      "path": "/transactions/active-deals"
+    },
+    {
+      "endpoint": "routes.transactions.accept_offer",
+      "methods": [
+        "POST"
+      ],
+      "path": "/transactions/{offer_id}/accept"
+    },
+    {
+      "endpoint": "routes.transactions.counter_offer",
+      "methods": [
+        "POST"
+      ],
+      "path": "/transactions/{offer_id}/counter"
+    },
+    {
+      "endpoint": "routes.transactions.reject_offer",
+      "methods": [
+        "POST"
+      ],
+      "path": "/transactions/{offer_id}/reject"
+    },
+    {
+      "endpoint": "routes.transactions.respond_to_counter",
+      "methods": [
+        "POST"
+      ],
+      "path": "/transactions/{offer_id}/respond"
+    },
+    {
+      "endpoint": "routes.payments.initiate_deposit",
+      "methods": [
+        "POST"
+      ],
+      "path": "/transactions/{transaction_id}/deposit"
+    },
+    {
+      "endpoint": "routes.transactions.financing_summary",
+      "methods": [
+        "GET"
+      ],
+      "path": "/transactions/{transaction_id}/financing-summary"
+    },
+    {
+      "endpoint": "routes.transactions.change_status",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/transactions/{transaction_id}/status"
+    },
+    {
+      "endpoint": "routes.wallet.wallet_payments",
+      "methods": [
+        "GET"
+      ],
+      "path": "/wallet/payments"
+    },
+    {
+      "endpoint": "routes.wallet.wallet_summary",
+      "methods": [
+        "GET"
+      ],
+      "path": "/wallet/summary"
+    },
+    {
+      "endpoint": "routes.webhooks.paystack_webhook",
+      "methods": [
+        "POST"
+      ],
+      "path": "/webhooks/paystack"
+    }
+  ],
+  "service": "transaction-service"
+}

@@ -1,0 +1,13 @@
+{
+  "celery": null,
+  "routes": [
+    {
+      "endpoint": "routes.admin_audit.audit_log",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/analytics/audit-log"
+    }
+  ],
+  "service": "analytics-service"
+}

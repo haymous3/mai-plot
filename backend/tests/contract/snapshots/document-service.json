@@ -1,0 +1,103 @@
+{
+  "celery": {
+    "beat": {},
+    "queue": "document-service",
+    "tasks": [
+      "app.tasks.document_ocr.run_document_ocr"
+    ]
+  },
+  "routes": [
+    {
+      "endpoint": "routes.admin.review_queue",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/documents/queue"
+    },
+    {
+      "endpoint": "routes.admin.review_file",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/documents/{document_id}/file"
+    },
+    {
+      "endpoint": "routes.admin.review_document",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/documents/{document_id}/review"
+    },
+    {
+      "endpoint": "routes.my_documents.list_my_documents",
+      "methods": [
+        "GET"
+      ],
+      "path": "/documents/mine"
+    },
+    {
+      "endpoint": "routes.user_documents.list_documents",
+      "methods": [
+        "GET"
+      ],
+      "path": "/documents/personal"
+    },
+    {
+      "endpoint": "routes.user_documents.upload_document",
+      "methods": [
+        "POST"
+      ],
+      "path": "/documents/personal"
+    },
+    {
+      "endpoint": "routes.user_documents.delete_document",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/documents/personal/{document_id}"
+    },
+    {
+      "endpoint": "routes.user_documents.view_document",
+      "methods": [
+        "GET"
+      ],
+      "path": "/documents/personal/{document_id}/view"
+    },
+    {
+      "endpoint": "routes.view.view_document",
+      "methods": [
+        "GET"
+      ],
+      "path": "/documents/{document_id}/view"
+    },
+    {
+      "endpoint": "routes.documents.list_listing_documents",
+      "methods": [
+        "GET"
+      ],
+      "path": "/listings/{listing_id}/documents"
+    },
+    {
+      "endpoint": "routes.documents.upload_document",
+      "methods": [
+        "POST"
+      ],
+      "path": "/listings/{listing_id}/documents"
+    },
+    {
+      "endpoint": "routes.loan_documents.list_loan_documents",
+      "methods": [
+        "GET"
+      ],
+      "path": "/loans/{loan_id}/documents"
+    },
+    {
+      "endpoint": "routes.loan_documents.upload_loan_document",
+      "methods": [
+        "POST"
+      ],
+      "path": "/loans/{loan_id}/documents"
+    }
+  ],
+  "service": "document-service"
+}

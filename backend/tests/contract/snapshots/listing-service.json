@@ -1,0 +1,145 @@
+{
+  "celery": {
+    "beat": {
+      "expire-listings-hourly": {
+        "schedule": "3600.0",
+        "task": "app.tasks.listing_expiry.run_listing_expiry"
+      }
+    },
+    "queue": "listing-service",
+    "tasks": [
+      "app.tasks.listing_expiry.run_listing_expiry",
+      "app.tasks.listing_index.sync_listing_index",
+      "app.tasks.view_count.increment_view_count"
+    ]
+  },
+  "routes": [
+    {
+      "endpoint": "routes.admin.browse_listings",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/listings"
+    },
+    {
+      "endpoint": "routes.admin.review_queue",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/listings/queue"
+    },
+    {
+      "endpoint": "routes.admin.listing_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/admin/listings/{listing_id}"
+    },
+    {
+      "endpoint": "routes.admin.review_listing",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/listings/{listing_id}/review"
+    },
+    {
+      "endpoint": "routes.admin.apply_listing_action",
+      "methods": [
+        "POST"
+      ],
+      "path": "/admin/listings/{listing_id}/status"
+    },
+    {
+      "endpoint": "routes.listings.get_feed",
+      "methods": [
+        "GET"
+      ],
+      "path": "/listings"
+    },
+    {
+      "endpoint": "routes.listings.create_listing",
+      "methods": [
+        "POST"
+      ],
+      "path": "/listings"
+    },
+    {
+      "endpoint": "routes.listings.list_my_listings",
+      "methods": [
+        "GET"
+      ],
+      "path": "/listings/mine"
+    },
+    {
+      "endpoint": "routes.listings.list_saved_listings",
+      "methods": [
+        "GET"
+      ],
+      "path": "/listings/saved"
+    },
+    {
+      "endpoint": "routes.listings.search_listings",
+      "methods": [
+        "GET"
+      ],
+      "path": "/listings/search"
+    },
+    {
+      "endpoint": "routes.listings.get_listing_detail",
+      "methods": [
+        "GET"
+      ],
+      "path": "/listings/{listing_id}"
+    },
+    {
+      "endpoint": "routes.listings.update_listing",
+      "methods": [
+        "PATCH"
+      ],
+      "path": "/listings/{listing_id}"
+    },
+    {
+      "endpoint": "routes.listings.express_interest",
+      "methods": [
+        "POST"
+      ],
+      "path": "/listings/{listing_id}/interest"
+    },
+    {
+      "endpoint": "routes.listings.upload_media",
+      "methods": [
+        "POST"
+      ],
+      "path": "/listings/{listing_id}/media"
+    },
+    {
+      "endpoint": "routes.listings.pause_listing",
+      "methods": [
+        "POST"
+      ],
+      "path": "/listings/{listing_id}/pause"
+    },
+    {
+      "endpoint": "routes.listings.resume_listing",
+      "methods": [
+        "POST"
+      ],
+      "path": "/listings/{listing_id}/resume"
+    },
+    {
+      "endpoint": "routes.listings.unsave_listing",
+      "methods": [
+        "DELETE"
+      ],
+      "path": "/listings/{listing_id}/save"
+    },
+    {
+      "endpoint": "routes.listings.save_listing",
+      "methods": [
+        "POST"
+      ],
+      "path": "/listings/{listing_id}/save"
+    }
+  ],
+  "service": "listing-service"
+}
