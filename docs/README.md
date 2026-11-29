@@ -19,6 +19,7 @@ Unlike the table above, these live in this repository because they must be revie
 | --- | --- | --- |
 | `design-spec.md` | `./design-spec.md` | Measured design values — palette, spacing, radii, shadows, type, and drift vs. current code |
 | `design-index.md` | `./design-index.md` | Maps every Figma PNG export to its screen and app route |
+| `modular-monolith-migration.md` | `./modular-monolith-migration.md` | SCRUM-253/254 tracker — microservices → modular monolith, database → Supabase (Frankfurt), phase by phase |
 
 Both are generated from the exports in `frontend/web/design/`, which are gitignored. The tooling that produced them is in [`scripts/design/`](../scripts/design/).
 

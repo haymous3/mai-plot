@@ -1,0 +1,248 @@
+# Modular Monolith + Supabase Migration
+
+> **Tickets:** SCRUM-253 (modular monolith) · SCRUM-254 (Supabase database)
+> **Integration branch:** `feature/SCRUM-253-modular-monolith`
+> **Microservices preserved at:** tag `microservices-v1` + branch `archive/microservices` (both at `9c07646`)
+> **Started:** 2026-11-29 · **Last updated:** 2026-11-29
+
+This file is the single place to track the migration. Tick a box when its
+item is merged, and add a dated line to the [Progress log](#progress-log).
+
+---
+
+## Status at a glance
+
+| Phase | What | Status | PR(s) |
+|---|---|---|---|
+| 0 | Prep: decisions, branches, this doc | 🟡 In progress | — |
+| 1 | Skeleton: one app, one worker, guard-rail tests | ⚪ Not started | — |
+| 2 | Move the 8 services in as modules, one at a time | ⚪ Not started | — |
+| 3 | Replace the 2 internal HTTP calls with in-process calls | ⚪ Not started | — |
+| 4 | Infrastructure: Docker, compose, Kong, Railway, CI | ⚪ Not started | — |
+| 5 | Parity gate: prove everything still works | ⚪ Not started | — |
+| 6 | Supabase (Frankfurt) cutover — SCRUM-254 | ⚪ Not started | — |
+| 7 | Docs, merge to `main`, retire old services | ⚪ Not started | — |
+
+Legend: ⚪ not started · 🟡 in progress · 🟢 done · 🔴 blocked
+
+---
+
+## Decisions (agreed 2026-11-29)
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | Move the backend to a **modular monolith**: one codebase, one image, run as ~3 processes (API, worker, scheduler). | 23 Railway services is too many to operate for the current load. Several real bugs came from services drifting apart: tasks taken off the wrong queue (SCRUM-210), migrations failing on a fresh database, and the same setting configured in 8 places. |
+| D2 | **Lift and shift**: each service becomes a module with its code mostly unchanged. No rewrite. | Lowest risk — the code that runs barely changes. |
+| D3 | **Monolith first, Supabase second**, never in the same PR. | If something breaks we know which change caused it. |
+| D4 | **Supabase, Frankfurt (`eu-central-1`)**, used as plain managed Postgres only. Supabase Auth, the Data API and Realtime are **not** used. | Managed backups, PostGIS, no volume management, and independence from Railway. Our own JWT/NIN/realtor login stays. |
+| D5 | **⚠️ §9 deviation accepted by the product owner**: user PII (names, emails, phones, encrypted NINs) will be stored in the EU. | Supabase has no African region. Same class of accepted trade-off as Resend (eu-west-1). |
+| D6 | Microservices kept as tag `microservices-v1` + branch `archive/microservices`. Monolith built on `feature/SCRUM-253-modular-monolith`, merged into `main` **only after Phase 5 passes**. | `main` keeps receiving frontend work; a separate long-lived backend branch would drift. |
+| D7 | The monolith is **split-ready**: the same image can run as separate services again by configuration (see next section). | So we can scale back out when usage grows, without resurrecting old code. |
+
+---
+
+## Keeping the microservices option for the future
+
+There are two safety nets. The second is the one we would actually use.
+
+### 1. The old code is frozen and kept
+
+- `git checkout microservices-v1` gives the exact architecture as of 2026-11-29:
+  8 services, 8 Dockerfiles, `docker-compose.yml`, `infra/kong/kong.yml`,
+  `render.yaml` and CI.
+- `archive/microservices` is the same commit as a branch. **Never delete it.**
+- Limitation: it is a snapshot. Features merged after today will not be in
+  it, so over time it becomes a reference, not something to redeploy.
+
+### 2. The monolith can split itself again (split-ready design)
+
+The monolith keeps every seam the microservices had, so "go back to
+microservices" means **running the same image more than once with a
+different setting**, not rewriting code.
+
+```
+Today (monolith)                      Later (scaled out) — same image
+┌──────────────────────────────┐      ┌──────────────┐ ┌──────────────┐
+│ maiplot-api                  │      │ api: auth,   │ │ api: listing │  ← ENABLED_MODULES=listing
+│ ENABLED_MODULES=all          │  →   │ loan, ...    │ │              │
+│ auth listing transaction ... │      └──────────────┘ └──────────────┘
+└──────────────────────────────┘      Kong routes /listings/* to the second one
+┌──────────────────────────────┐      ┌──────────────┐ ┌──────────────┐
+│ maiplot-worker (all queues)  │  →   │ worker: rest │ │ worker:      │  ← -Q notification-service
+└──────────────────────────────┘      └──────────────┘ │ notification │
+                                                       └──────────────┘
+```
+
+What makes this work. These are **rules enforced by CI**, not good intentions:
+
+| Seam | Rule | Enforced by |
+|---|---|---|
+| Module switch | `ENABLED_MODULES` (default: all) decides which routers a process mounts and which task modules it loads. | Phase 1 test: app boots with any subset. |
+| Boundaries | A module may import another module **only** through `maiplot.<module>.api`. Never its services, repositories or models. | `import-linter` contract in CI. |
+| Async calls | Cross-module background work stays a Celery `send_task` by **name** with an explicit `queue=`. Task names and queue names (`listing-service`, `notification-service`, …) are **unchanged** from today. | Task-registry test (every name from today is registered and routed to its old queue). |
+| Sync calls | A cross-module synchronous call goes through an adapter with two implementations: **in-process** when the target module is enabled in this process, **HTTP** when it is not. The existing httpx adapters are kept for this. | Unit tests for both implementations. |
+| Data | Each module keeps its **own Alembic history and version table** (`alembic_version_<service>`), exactly as today. | Migration test on an empty database. |
+| Config | Each module keeps its **own settings class and the same environment variable names** as today. | Settings test. |
+| Routing | Kong stays in front, with the same public paths (`strip_path: false` today). Splitting a module out = pointing its Kong routes at a new upstream. | Route-table test (Phase 1). |
+
+Rule for **new** code from now on: a module never writes another module's
+tables. Reads of shared tables that already exist are catalogued in Phase 3.
+
+---
+
+## Things that must NOT change during the migration
+
+- **Public URLs.** All 139 routes keep their exact method + path, so the
+  frontend and its BFF proxies are untouched.
+- **Celery task names and queue names.** Tasks already sitting in Redis, and
+  every cross-module `send_task`, depend on them.
+- **Migration histories.** No re-stamping and no squashing. Existing
+  databases upgrade with zero schema changes.
+- **Environment variable names.** Deployed values carry over as-is.
+- **All CLAUDE.md §4 non-negotiables**: kobo BIGINT money, idempotency keys,
+  route → service → repository, `get_with_fallback`, Celery for all async
+  work, audit log, NIN handling (`NIN_ENCRYPTION_KEY` unchanged).
+- **Behaviour.** This is a packaging change. Any bug found along the way gets
+  its own ticket; it is not fixed inside this migration.
+
+---
+
+## Phases
+
+### Phase 0 — Prep (no code)
+
+- [x] Pros/cons reviewed; recommendations approved (2026-11-29)
+- [x] Supabase region chosen: Frankfurt `eu-central-1`
+- [x] Tag `microservices-v1` + branch `archive/microservices` created at `9c07646`
+- [x] Integration branch `feature/SCRUM-253-modular-monolith` created
+- [x] This tracking doc created
+- [x] SCRUM-253 / SCRUM-254 added to `plan.md`
+- [ ] Tag + archive branch + integration branch pushed to GitHub
+- [ ] **Open:** is there real user data in the Railway Postgres that must be copied to Supabase, or can Supabase start empty? (Needed before Phase 6.)
+- [ ] **Open:** backend freeze on `main` during Phases 1–5 (urgent fixes only). Agree yes/no.
+
+### Phase 1 — Skeleton (SCRUM-253, PR 1)
+
+Target layout:
+
+```
+backend/
+├── pyproject.toml            # one package; deps merged from the 8 services
+├── maiplot/
+│   ├── core/                 # db engine, cache (get_with_fallback), logging, otel, security
+│   ├── main.py               # FastAPI app: mounts routers of ENABLED_MODULES
+│   ├── worker.py             # ONE Celery app: tasks of ENABLED_MODULES, old names + queues
+│   ├── beat.py               # ONE merged beat schedule
+│   └── <module>/             # auth, listing, document, transaction, loan,
+│       ├── api.py            #   notification, realtor, analytics
+│       ├── routes/ services/ repositories/ models/ adapters/ tasks/ config.py
+│       └── migrations/       # the module's own Alembic history (unchanged)
+└── tests/<module>/
+```
+
+- [ ] `backend/` package, `ENABLED_MODULES` setting, empty FastAPI app with one `/health`
+- [ ] One Celery app + one beat, with `task_routes` preserving each module's old queue
+- [ ] `migrate` command that runs every module's Alembic history in a fixed safe order (realtor + loan before transaction; fixes the cold-database ordering trap)
+- [ ] Guard-rail tests:
+  - [ ] route table equals the microservices route snapshot (139 routes, no duplicate method + path)
+  - [ ] task registry equals the microservices task-name snapshot, each on its old queue
+  - [ ] app boots with every single module enabled alone
+- [ ] `import-linter` contracts in CI
+- [ ] Settings check: environment variable names read by more than one module (`DATABASE_URL`, `JWT_*`, `CELERY_*`, `ADMIN_IP_ALLOWLIST`, `NOTIFICATIONS_ENABLED`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, …) listed, and their **deployed** values confirmed to agree
+
+**Done when:** the skeleton boots, CI runs the guard-rail tests (expected to fail until modules arrive), and the old `services/` tree is untouched.
+
+### Phase 2 — Move modules in, one at a time
+
+Smallest first, so the pattern is proven before the risky ones. Each line
+is one PR: move the code, rewrite `from app.…` imports, move the tests, and
+keep that module's tests green before starting the next.
+
+| Order | Module | App LOC | Test files | Migrations | Status | PR |
+|---|---|---|---|---|---|---|
+| 1 | analytics | 920 | 8 | 1 | ⚪ | |
+| 2 | notification | 3,909 | 28 | 5 | ⚪ | |
+| 3 | loan | 3,733 | 25 | 4 | ⚪ | |
+| 4 | document | 4,346 | 30 | 4 | ⚪ | |
+| 5 | listing | 6,322 | 41 | 6 | ⚪ | |
+| 6 | realtor | 6,771 | 30 | 8 | ⚪ | |
+| 7 | transaction | 7,761 | 54 | 2 | ⚪ | |
+| 8 | auth | 12,868 | 86 | 20 | ⚪ | |
+
+- [ ] Each moved service's `services/<x>-service/` directory deleted in the same PR (it is preserved in `microservices-v1`)
+- [ ] `main` merged into the integration branch after each PR, so backend fixes landing on `main` are not lost (e.g. PR #270, listing photos)
+
+**Done when:** `services/` is gone and every guard-rail test from Phase 1 passes.
+
+### Phase 3 — In-process calls
+
+- [ ] auth → transaction "open deals" check (`adapters/deals.py`): in-process implementation, HTTP kept for split mode
+- [ ] realtor → auth registration number (`adapters/registration_number.py`): in-process, so it no longer forwards the admin's bearer token or answers 503
+- [ ] Catalogue every cross-module table read/write that exists today (e.g. other modules reading listing `cdn_url`). Document them here; leave them unchanged.
+
+### Phase 4 — Infrastructure
+
+- [ ] One `backend/Dockerfile`; container starts `api`, `worker` or `beat` by command
+- [ ] `docker-compose.yml`: postgres, redis, kong, api, worker, beat (+ observability), down from ~31 services
+- [ ] Kong: every route's upstream → `maiplot-api`; paths, JWT, rate-limit and IP-restriction plugins unchanged; `infra/kong/smoke.sh` passes
+- [ ] CI: one backend job (ruff over `backend/`, mypy, pytest with Postgres **and** Redis, import-linter)
+- [ ] Railway: new `maiplot-api`, `maiplot-worker`, `maiplot-beat` services. The 18 old app services are **stopped, not deleted**, until Phase 7.
+- [ ] `render.yaml` updated the same way
+- [ ] Pre-push gate (memory note) updated for the new paths
+
+### Phase 5 — Parity gate ("make sure everything works")
+
+Nothing merges to `main` until every box is ticked.
+
+- [ ] Full test suite green, all ~300 test files, with Postgres and Redis both running (a missing Redis makes rate-limit tests pass for the wrong reason)
+- [ ] Route-table and task-registry snapshots identical to the microservices
+- [ ] Migrations run clean on an **empty** database and on a copy of an existing one
+- [ ] SLO latency tests pass (CLAUDE.md §5)
+- [ ] Paystack mocked-webhook end-to-end test passes
+- [ ] Container boots; `/health` OK through Kong
+- [ ] Manual staging run-through: register + email verify, seller lists a property with photos, search (text + radius), offer → accept, realtor approval + MH-R sign-in, admin NIN console, payout account
+- [ ] Railway memory/cost re-measured and recorded here
+
+### Phase 6 — Supabase cutover (SCRUM-254)
+
+⚠️ Needs your explicit go before the data copy: it moves `users`,
+`transactions` and `escrow_ledger` data (CLAUDE.md §11).
+
+- [ ] You create the Supabase **Pro** project in **Frankfurt** and put the connection strings straight into Railway variables. **Do not paste them in chat.**
+- [ ] Data API **disabled** (Integrations → Data API). Grants for `anon` / `authenticated` revoked on `public` as a second lock.
+- [ ] PostGIS enabled in the `extensions` schema before migrations run (listing `0001` does `CREATE EXTENSION IF NOT EXISTS postgis`, which then no-ops)
+- [ ] Connection settings: the app uses the **pooler in session mode** (IPv4, prepared statements work). If the transaction pooler (6543) is ever used: `statement_cache_size=0` + `NullPool`. Migrations use a session/direct connection.
+- [ ] All migrations run on the empty Supabase database
+- [ ] If there is real data: `pg_dump` from Railway → `pg_restore` into Supabase; row counts compared per table; **same `NIN_ENCRYPTION_KEY`** (a different key makes every stored NIN unrecoverable)
+- [ ] Switch `DATABASE_URL`; Phase 5 manual run-through repeated on Supabase
+- [ ] Railway Postgres kept stopped (not deleted) for 14 days as the rollback
+- [ ] Backups confirmed (Pro: daily, 7 days). Decide later whether point-in-time recovery is worth the extra cost.
+
+### Phase 7 — Docs, merge, cleanup
+
+- [ ] `CLAUDE.md` §2 (stack + Supabase), §3 (layout), §4 (queue rule rewritten for modules), §9 (PII-in-EU deviation recorded), §10 (env vars)
+- [ ] `data-model.md`, `api-contracts.md` (URLs unchanged, note the new deployment), `deployment.md`
+- [ ] Integration branch → `main` PR (**you merge it**)
+- [ ] After 14 stable days: delete the 18 old Railway app services, Railway Postgres and the `elasticsearch` service
+- [ ] Memory notes updated (pre-push gate, Railway, Celery queues)
+
+---
+
+## Risks and how we handle them
+
+| Risk | Mitigation |
+|---|---|
+| A module moves but behaves differently | Code moves with minimal edits; its own tests must pass before the next module; snapshot tests catch lost routes or tasks. |
+| Backend changes land on `main` mid-migration and get lost | Merge `main` into the integration branch after every PR; ideally a backend freeze on `main`. |
+| Two modules disagree on a shared environment variable | Phase 1 settings check against the real deployed values. |
+| One crash or memory leak takes the whole API down | Healthchecks + restart policy; the split-ready design lets a noisy module move to its own process. |
+| Boundaries erode over time | `import-linter` fails CI on any import outside `maiplot.<module>.api`. |
+| Supabase pooler breaks asyncpg | Session-mode pooler; transaction mode only with prepared statements disabled. |
+| Tables exposed through Supabase's Data API | Data API disabled + grants revoked; checked in Phase 6. |
+| PII stored outside Africa (§9) | Accepted deviation (D5), recorded in CLAUDE.md §9 in Phase 7. |
+
+---
+
+## Progress log
+
+- **2026-11-29** — Pros/cons reviewed; modular monolith + Supabase Frankfurt approved. Tag `microservices-v1`, branch `archive/microservices` and integration branch `feature/SCRUM-253-modular-monolith` created at `9c07646`. Tracking doc written. Railway staging is still offline (since 2026-10-19).
