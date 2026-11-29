@@ -5,11 +5,16 @@ microservice: its exception handlers, its middleware (auth's trace-id
 middleware), its 405 and trailing-slash behaviour. The dispatcher only
 decides WHICH module app answers a request, the job Kong's per-service
 routing did before. That is why a module can still be run on its own.
+
+Lifespan: on startup the dispatcher enters every module app's own lifespan
+(its on_startup/on_shutdown hooks or `lifespan=`) in module order, and exits
+them in reverse on shutdown, so no module's hooks are silently skipped.
 """
 
 from __future__ import annotations
 
 from collections.abc import Sequence
+from contextlib import AsyncExitStack
 
 from fastapi import FastAPI
 from starlette.responses import JSONResponse
@@ -18,18 +23,13 @@ from starlette.types import Receive, Scope, Send
 
 from maiplot.core.contract import CORE_PATHS
 
-# What a FastAPI app with no lifespan uses. Taken from a fresh app rather than
-# imported, because FastAPI and Starlette each ship a private `_DefaultLifespan`.
-_DEFAULT_LIFESPAN = type(FastAPI().router.lifespan_context)
-
-
 class DuplicateRouteError(RuntimeError):
     """Two modules declare the same method + path; the request would be ambiguous."""
 
 
 class UnsupportedLifespanError(RuntimeError):
-    """A module app has startup/shutdown hooks. The dispatcher does not run
-    them, so it refuses to start rather than silently skip them."""
+    """A module's lifespan yields state. Starlette would merge it into each
+    request's scope; the dispatcher does not, so it fails startup instead."""
 
 
 def _route_methods(route: BaseRoute) -> set[str]:
@@ -37,27 +37,14 @@ def _route_methods(route: BaseRoute) -> set[str]:
     return set(methods) if methods else set()
 
 
-def _check_lifespan(name: str, app: FastAPI) -> None:
-    router = app.router
-    if (
-        router.on_startup
-        or router.on_shutdown
-        or not isinstance(router.lifespan_context, _DEFAULT_LIFESPAN)
-    ):
-        raise UnsupportedLifespanError(
-            f"module {name!r} defines startup/shutdown/lifespan hooks; "
-            "ModuleDispatcher does not run them yet"
-        )
-
-
 class ModuleDispatcher:
     def __init__(self, apps: Sequence[tuple[str, FastAPI]], service: str = "maiplot-api") -> None:
         self._service = service
         self._modules = tuple(name for name, _ in apps)
+        self._apps = tuple(apps)
         self._routes: list[tuple[BaseRoute, str, FastAPI]] = []
         owners: dict[tuple[str, str], str] = {}
         for name, app in apps:
-            _check_lifespan(name, app)
             for route in app.routes:
                 path = getattr(route, "path", None)
                 if path is None or path in CORE_PATHS:
@@ -122,10 +109,28 @@ class ModuleDispatcher:
         await target[1](scope, receive, send)
 
     async def _lifespan(self, receive: Receive, send: Send) -> None:
+        stack = AsyncExitStack()
         while True:
             message = await receive()
             if message["type"] == "lifespan.startup":
+                try:
+                    for name, app in self._apps:
+                        state = await stack.enter_async_context(app.router.lifespan_context(app))
+                        if state:
+                            raise UnsupportedLifespanError(
+                                f"module {name!r} lifespan yields state, "
+                                "which ModuleDispatcher does not pass to requests"
+                            )
+                except Exception as exc:
+                    await stack.aclose()
+                    await send({"type": "lifespan.startup.failed", "message": repr(exc)})
+                    return
                 await send({"type": "lifespan.startup.complete"})
             elif message["type"] == "lifespan.shutdown":
+                try:
+                    await stack.aclose()
+                except Exception as exc:
+                    await send({"type": "lifespan.shutdown.failed", "message": repr(exc)})
+                    return
                 await send({"type": "lifespan.shutdown.complete"})
                 return

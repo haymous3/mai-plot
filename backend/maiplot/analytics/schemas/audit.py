@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.repositories.audit_repo import AuditLogRow
+from maiplot.analytics.repositories.audit_repo import AuditLogRow
 
 
 class AuditLogItem(BaseModel):

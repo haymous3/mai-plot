@@ -9,12 +9,12 @@ from typing import Any
 
 import httpx
 import pytest
-from fastapi import FastAPI, Request
+from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from maiplot.core.dispatch import DuplicateRouteError, ModuleDispatcher, UnsupportedLifespanError
+from maiplot.core.dispatch import DuplicateRouteError, ModuleDispatcher
 
 
 class Item(BaseModel):
@@ -119,30 +119,21 @@ def test_duplicate_method_and_path_across_modules_refused() -> None:
         )
 
 
-def test_module_with_startup_handler_refused() -> None:
-    app = _module_app("a", "/a/items")
-    app.router.on_startup.append(lambda: None)
-    with pytest.raises(UnsupportedLifespanError, match="'a'"):
-        ModuleDispatcher([("a", app)])
+def test_module_using_include_router_is_accepted() -> None:
+    """Every real service builds its app with include_router(), which makes
+    FastAPI wrap the default lifespan; that must not look like a custom hook."""
+    router = APIRouter()
+
+    @router.get("/r/items")
+    async def items() -> dict[str, str]:
+        return {"handled_by": "r"}
+
+    app = FastAPI()
+    app.include_router(router)
+    assert ModuleDispatcher([("r", app)]).owner_of("GET", "/r/items") == "r"
 
 
-def test_module_with_custom_lifespan_refused() -> None:
-    @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        yield
-
-    app = FastAPI(lifespan=lifespan)
-    with pytest.raises(UnsupportedLifespanError, match="'a'"):
-        ModuleDispatcher([("a", app)])
-
-
-def test_owner_of(dispatcher: ModuleDispatcher) -> None:
-    assert dispatcher.owner_of("GET", "/a/items") == "a"
-    assert dispatcher.owner_of("POST", "/shared") == "b"
-    assert dispatcher.owner_of("GET", "/nope") is None
-
-
-async def test_lifespan_scope_completes(dispatcher: ModuleDispatcher) -> None:
+async def _run_lifespan(dispatcher: ModuleDispatcher) -> list[str]:
     incoming: list[dict[str, Any]] = [{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}]
     sent: list[str] = []
 
@@ -153,4 +144,55 @@ async def test_lifespan_scope_completes(dispatcher: ModuleDispatcher) -> None:
         sent.append(message["type"])
 
     await dispatcher({"type": "lifespan"}, receive, send)
+    return sent
+
+
+async def test_lifespan_runs_every_module_startup_and_shutdown() -> None:
+    events: list[str] = []
+    a = _module_app("a", "/a/items")
+    a.router.on_startup.append(lambda: events.append("a-up"))
+    a.router.on_shutdown.append(lambda: events.append("a-down"))
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        events.append("b-up")
+        yield
+        events.append("b-down")
+
+    b = FastAPI(lifespan=lifespan)
+    sent = await _run_lifespan(ModuleDispatcher([("a", a), ("b", b)]))
     assert sent == ["lifespan.startup.complete", "lifespan.shutdown.complete"]
+    # Started in module order, stopped in reverse.
+    assert events == ["a-up", "b-up", "b-down", "a-down"]
+
+
+async def test_failing_module_startup_reports_failed() -> None:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        raise RuntimeError("no database")
+        yield
+
+    sent = await _run_lifespan(ModuleDispatcher([("a", FastAPI(lifespan=lifespan))]))
+    assert sent == ["lifespan.startup.failed"]
+
+
+async def test_lifespan_state_is_refused_at_startup() -> None:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[dict[str, Any]]:
+        yield {"pool": object()}
+
+    sent = await _run_lifespan(ModuleDispatcher([("a", FastAPI(lifespan=lifespan))]))
+    assert sent == ["lifespan.startup.failed"]
+
+
+def test_owner_of(dispatcher: ModuleDispatcher) -> None:
+    assert dispatcher.owner_of("GET", "/a/items") == "a"
+    assert dispatcher.owner_of("POST", "/shared") == "b"
+    assert dispatcher.owner_of("GET", "/nope") is None
+
+
+async def test_lifespan_scope_completes(dispatcher: ModuleDispatcher) -> None:
+    assert await _run_lifespan(dispatcher) == [
+        "lifespan.startup.complete",
+        "lifespan.shutdown.complete",
+    ]

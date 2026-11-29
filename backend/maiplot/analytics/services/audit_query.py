@@ -7,8 +7,8 @@ and builds the paginated response.
 
 from __future__ import annotations
 
-from app.repositories.audit_repo import AuditLogReadRepository, AuditQuery
-from app.schemas.audit import AuditLogItem, AuditLogListResponse, Pagination
+from maiplot.analytics.repositories.audit_repo import AuditLogReadRepository, AuditQuery
+from maiplot.analytics.schemas.audit import AuditLogItem, AuditLogListResponse, Pagination
 
 
 class AuditQueryService:

@@ -88,7 +88,7 @@ def db_session(db_engine: Engine) -> Generator[Session, None, None]:
 def client() -> TestClient:
     """Sync test client. Imports app lazily so fixture creation does not
     trigger module-load side effects for tests that don't need it."""
-    from app.main import app
+    from maiplot.analytics.main import app
 
     return TestClient(app)
 
@@ -97,7 +97,7 @@ def client() -> TestClient:
 async def async_client() -> AsyncIterator[AsyncClient]:
     """Async httpx client wrapping the ASGI app — for endpoints that need
     real async test execution (DB calls, awaited middleware, etc.)."""
-    from app.main import app
+    from maiplot.analytics.main import app
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as ac:

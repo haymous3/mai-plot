@@ -10,7 +10,7 @@ import pytest
 from alembic.config import Config
 
 from maiplot import migrate
-from maiplot.core.modules import load_specs
+from maiplot.core.modules import available_modules, load_specs
 
 MakeModule = Callable[[str, str, dict[str, str]], Path]
 
@@ -75,8 +75,15 @@ def test_script_location_is_absolute(
     assert Path(location) == four_modules["auth"] / "migrations"
 
 
-def test_main_with_no_modules_runs_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[str] = []
-    monkeypatch.setattr("alembic.command.upgrade", lambda cfg, rev: calls.append(rev))
+def test_main_migrates_every_installed_module(monkeypatch: pytest.MonkeyPatch) -> None:
+    """With the default ENABLED_MODULES=all, main() upgrades every installed
+    module that has migrations, in MIGRATION_ORDER (grows as modules move in)."""
+    migrated: list[str] = []
+
+    def fake_upgrade(cfg: Config, revision: str) -> None:
+        migrated.append(Path(str(cfg.get_main_option("script_location"))).parent.name)
+
+    monkeypatch.setattr("alembic.command.upgrade", fake_upgrade)
     migrate.main()
-    assert calls == []
+    expected = [s.name for s in load_specs(available_modules()) if s.alembic_ini is not None]
+    assert migrated == expected

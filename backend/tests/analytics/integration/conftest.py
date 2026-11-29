@@ -22,8 +22,8 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 from sqlalchemy.engine import Engine
 
-from app.config import get_settings
-from app.db import dispose_engine
+from maiplot.analytics.config import get_settings
+from maiplot.analytics.db import dispose_engine
 
 # audit_log references users(id); TRUNCATE both (CASCADE covers the rest).
 # TRUNCATE (not DELETE) bypasses the append-only BEFORE DELETE trigger.
@@ -57,7 +57,7 @@ def _force_async_database_url() -> Generator[None, None, None]:
 
 @pytest_asyncio.fixture
 async def http_client() -> AsyncIterator[AsyncClient]:
-    from app.main import app
+    from maiplot.analytics.main import app
 
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://testserver") as ac:

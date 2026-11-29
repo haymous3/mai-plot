@@ -7,12 +7,12 @@ from typing import Annotated
 from fastapi import Depends, Header, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.config import Settings, get_settings
-from app.db import get_session
-from app.repositories.audit_repo import AuditLogReadRepository
-from app.security import AdminAccessError, AuthenticationError, CurrentUser, parse_bearer
-from app.services.audit_query import AuditQueryService
-from app.services.jwt_verifier import JwtVerifier, TokenExpired, TokenInvalid
+from maiplot.analytics.config import Settings, get_settings
+from maiplot.analytics.db import get_session
+from maiplot.analytics.repositories.audit_repo import AuditLogReadRepository
+from maiplot.analytics.security import AdminAccessError, AuthenticationError, CurrentUser, parse_bearer
+from maiplot.analytics.services.audit_query import AuditQueryService
+from maiplot.analytics.services.jwt_verifier import JwtVerifier, TokenExpired, TokenInvalid
 
 SettingsDep = Annotated[Settings, Depends(get_settings)]
 SessionDep = Annotated[AsyncSession, Depends(get_session)]

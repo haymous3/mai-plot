@@ -1,6 +1,6 @@
 from fastapi.testclient import TestClient
 
-from app.main import SERVICE_NAME, app
+from maiplot.analytics.main import SERVICE_NAME, app
 
 client = TestClient(app)
 

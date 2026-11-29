@@ -12,11 +12,11 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
-from app.dependencies import get_audit_query_service, require_admin
-from app.repositories.audit_repo import AuditQuery
-from app.schemas.audit import AuditLogListResponse
-from app.security import CurrentUser
-from app.services.audit_query import AuditQueryService
+from maiplot.analytics.dependencies import get_audit_query_service, require_admin
+from maiplot.analytics.repositories.audit_repo import AuditQuery
+from maiplot.analytics.schemas.audit import AuditLogListResponse
+from maiplot.analytics.security import CurrentUser
+from maiplot.analytics.services.audit_query import AuditQueryService
 
 router = APIRouter(prefix="/admin/analytics", tags=["admin-analytics"])
 

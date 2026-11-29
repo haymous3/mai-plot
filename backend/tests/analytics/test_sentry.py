@@ -10,7 +10,7 @@ from __future__ import annotations
 import os
 from unittest.mock import patch
 
-from app.telemetry import _init_sentry
+from maiplot.core.telemetry import _init_sentry
 
 
 def test_init_sentry_noop_when_dsn_empty() -> None:

@@ -6,9 +6,9 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
-from app.routes.admin_audit import router as admin_audit_router
-from app.security import AdminAccessError, AuthenticationError
-from app.telemetry import setup_telemetry
+from maiplot.analytics.routes.admin_audit import router as admin_audit_router
+from maiplot.analytics.security import AdminAccessError, AuthenticationError
+from maiplot.core.telemetry import setup_telemetry
 
 _HTTP_422 = 422
 _HTTP_401 = 401

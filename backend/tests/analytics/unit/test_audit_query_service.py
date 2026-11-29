@@ -7,8 +7,8 @@ from uuid import uuid4
 
 import pytest
 
-from app.repositories.audit_repo import AuditLogRow, AuditQuery
-from app.services.audit_query import AuditQueryService
+from maiplot.analytics.repositories.audit_repo import AuditLogRow, AuditQuery
+from maiplot.analytics.services.audit_query import AuditQueryService
 
 pytestmark = pytest.mark.asyncio
 
