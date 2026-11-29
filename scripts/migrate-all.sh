@@ -61,7 +61,7 @@ for svc in "${SERVICES[@]}"; do
         )
     else
         # Moved into the monolith (SCRUM-253): same Alembic history, same
-        # alembic_version_<service> table, run at the SAME position in this
+        # alembic_version_<name> table, run at the SAME position in this
         # order so cross-module foreign keys still find their tables.
         (
             cd backend

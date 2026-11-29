@@ -81,7 +81,7 @@ What makes this work. These are **rules enforced by CI**, not good intentions:
 | Boundaries | A module may import another module **only** through `maiplot.<module>.api`. Never its services, repositories or models. | `import-linter` contract in CI. |
 | Async calls | Cross-module background work stays a Celery `send_task` by **name** with an explicit `queue=`. Task names and queue names (`listing-service`, `notification-service`, …) are **unchanged** from today. | Task-registry test (every name from today is registered and routed to its old queue). |
 | Sync calls | A cross-module synchronous call goes through an adapter with two implementations: **in-process** when the target module is enabled in this process, **HTTP** when it is not. The existing httpx adapters are kept for this. | Unit tests for both implementations. |
-| Data | Each module keeps its **own Alembic history and version table** (`alembic_version_<service>`), exactly as today. | Migration test on an empty database. |
+| Data | Each module keeps its **own Alembic history and version table** (`alembic_version_<name>`), exactly as today. | Migration test on an empty database. |
 | Config | Each module keeps its **own settings class and the same environment variable names** as today. | Settings test. |
 | Routing | Kong stays in front, with the same public paths (`strip_path: false` today). Splitting a module out = pointing its Kong routes at a new upstream. | Route-table test (Phase 1). |
 
@@ -181,7 +181,7 @@ keep that module's tests green before starting the next.
 
 - [ ] Each moved service's `services/<x>-service/` directory deleted in the same PR (it is preserved in `microservices-v1`)
 
-**Move recipe** (proven on analytics): `python backend/scripts/move_module.py <svc>-service <name>`, then add `maiplot/<name>/module.py` (SPEC), the module's extra dependencies in `backend/pyproject.toml`, the module to both import-linter contracts, the module to the `build-backend` smoke loop in CI, and the service's compose entry switched to the backend image with `ENABLED_MODULES=<name>`; remove `<svc>-service` from CI's `ALL` list. Contract tests activate on their own.
+**Move recipe** (proven on analytics): `python backend/scripts/move_module.py <svc>-service <name>`, then `ruff check --fix` + `ruff format` over `backend/` (the longer import paths break line length and import order), then add `maiplot/<name>/module.py` (SPEC), the module's extra dependencies in `backend/pyproject.toml`, the module to both import-linter contracts, the module to the `build-backend` smoke loop in CI, and the service's compose entry switched to the backend image with `ENABLED_MODULES=<name>`; remove `<svc>-service` from CI's `ALL` list. Contract tests activate on their own.
 - [ ] `main` merged into the integration branch after each PR, so backend fixes landing on `main` are not lost. **Rule:** a backend change merged into `main` during the freeze means merging `main` in AND regenerating that service's contract snapshot before it moves (done for #270 / listing in Phase 2 PR 1).
 
 **Done when:** `services/` is gone and every guard-rail test from Phase 1 passes.

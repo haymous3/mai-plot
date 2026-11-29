@@ -23,6 +23,7 @@ from starlette.types import Receive, Scope, Send
 
 from maiplot.core.contract import CORE_PATHS
 
+
 class DuplicateRouteError(RuntimeError):
     """Two modules declare the same method + path; the request would be ambiguous."""
 
