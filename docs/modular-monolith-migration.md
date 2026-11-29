@@ -14,8 +14,8 @@ item is merged, and add a dated line to the [Progress log](#progress-log).
 
 | Phase | What | Status | PR(s) |
 |---|---|---|---|
-| 0 | Prep: decisions, branches, this doc | 🟡 In progress | — |
-| 1 | Skeleton: one app, one worker, guard-rail tests | ⚪ Not started | — |
+| 0 | Prep: decisions, branches, this doc | 🟢 Done | — |
+| 1 | Skeleton: one app, one worker, guard-rail tests | 🟡 In progress | — |
 | 2 | Move the 8 services in as modules, one at a time | ⚪ Not started | — |
 | 3 | Replace the 2 internal HTTP calls with in-process calls | ⚪ Not started | — |
 | 4 | Infrastructure: Docker, compose, Kong, Railway, CI | ⚪ Not started | — |
@@ -118,10 +118,18 @@ tables. Reads of shared tables that already exist are catalogued in Phase 3.
 - [x] This tracking doc created
 - [x] SCRUM-253 / SCRUM-254 added to `plan.md`
 - [x] Tag + archive branch + integration branch pushed to GitHub (2026-11-29)
-- [ ] **Open:** is there real user data in the Railway Postgres that must be copied to Supabase, or can Supabase start empty? (Needed before Phase 6.)
-- [ ] **Open:** backend freeze on `main` during Phases 1–5 (urgent fixes only). Agree yes/no.
+- [x] Real data in Railway Postgres? **No**: Supabase starts empty, no data copy (2026-11-29)
+- [x] **Backend freeze on `main` during Phases 1–5** (urgent fixes only): **agreed** (2026-11-29)
 
 ### Phase 1 — Skeleton (SCRUM-253, PR 1)
+
+Detailed task plan: [`plans/2026-11-29-scrum-253-phase-1-skeleton.md`](plans/2026-11-29-scrum-253-phase-1-skeleton.md).
+Phase 1 work happens on `feature/SCRUM-253-p1-skeleton`, with a PR **into the integration branch**, not `main`.
+
+Key design choice: each module stays its own FastAPI app (its error handlers and
+middleware differ slightly per service: auth adds a trace header and middleware).
+A thin dispatcher sends each request to the module that owns the route, so every
+module keeps exactly its current behaviour and can still run on its own.
 
 Target layout:
 
@@ -148,9 +156,8 @@ backend/
   - [ ] task registry equals the microservices task-name snapshot, each on its old queue
   - [ ] app boots with every single module enabled alone
 - [ ] `import-linter` contracts in CI
-- [ ] Settings check: environment variable names read by more than one module (`DATABASE_URL`, `JWT_*`, `CELERY_*`, `ADMIN_IP_ALLOWLIST`, `NOTIFICATIONS_ENABLED`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, …) listed, and their **deployed** values confirmed to agree
 
-**Done when:** the skeleton boots, CI runs the guard-rail tests (expected to fail until modules arrive), and the old `services/` tree is untouched.
+**Done when:** the skeleton boots with zero modules, CI runs the guard-rail tests (they activate per module as each one moves in, so CI stays green), and the old `services/` tree is untouched.
 
 ### Phase 2 — Move modules in, one at a time
 
@@ -188,6 +195,7 @@ keep that module's tests green before starting the next.
 - [ ] CI: one backend job (ruff over `backend/`, mypy, pytest with Postgres **and** Redis, import-linter)
 - [ ] Railway: new `maiplot-api`, `maiplot-worker`, `maiplot-beat` services. The 18 old app services are **stopped, not deleted**, until Phase 7.
 - [ ] `render.yaml` updated the same way
+- [ ] Settings check (moved here from Phase 1: it only matters once one process serves every module). List the environment variable names read by more than one module (`DATABASE_URL`, `JWT_*`, `CELERY_*`, `ADMIN_IP_ALLOWLIST`, `NOTIFICATIONS_ENABLED`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, …) and confirm their **deployed** values agree across the old Railway services.
 - [ ] Pre-push gate (memory note) updated for the new paths
 
 ### Phase 5 — Parity gate ("make sure everything works")
@@ -196,6 +204,7 @@ Nothing merges to `main` until every box is ticked.
 
 - [ ] Full test suite green, all ~300 test files, with Postgres and Redis both running (a missing Redis makes rate-limit tests pass for the wrong reason)
 - [ ] Route-table and task-registry snapshots identical to the microservices
+- [ ] `ENABLED_MODULES=all` made strict: all 8 modules must be present, or the process refuses to start (during Phase 2, "all" means "every module moved so far")
 - [ ] Migrations run clean on an **empty** database and on a copy of an existing one
 - [ ] SLO latency tests pass (CLAUDE.md §5)
 - [ ] Paystack mocked-webhook end-to-end test passes
@@ -213,7 +222,7 @@ Nothing merges to `main` until every box is ticked.
 - [ ] PostGIS enabled in the `extensions` schema before migrations run (listing `0001` does `CREATE EXTENSION IF NOT EXISTS postgis`, which then no-ops)
 - [ ] Connection settings: the app uses the **pooler in session mode** (IPv4, prepared statements work). If the transaction pooler (6543) is ever used: `statement_cache_size=0` + `NullPool`. Migrations use a session/direct connection.
 - [ ] All migrations run on the empty Supabase database
-- [ ] If there is real data: `pg_dump` from Railway → `pg_restore` into Supabase; row counts compared per table; **same `NIN_ENCRYPTION_KEY`** (a different key makes every stored NIN unrecoverable)
+- [x] ~~Data copy from Railway~~: **not needed**. There is no real data, so Supabase starts empty (decided 2026-11-29). Still set a real `NIN_ENCRYPTION_KEY` before the first NIN is stored, and never change it afterwards.
 - [ ] Switch `DATABASE_URL`; Phase 5 manual run-through repeated on Supabase
 - [ ] Railway Postgres kept stopped (not deleted) for 14 days as the rollback
 - [ ] Backups confirmed (Pro: daily, 7 days). Decide later whether point-in-time recovery is worth the extra cost.
@@ -246,3 +255,4 @@ Nothing merges to `main` until every box is ticked.
 ## Progress log
 
 - **2026-11-29** — Pros/cons reviewed; modular monolith + Supabase Frankfurt approved. Tag `microservices-v1`, branch `archive/microservices` and integration branch `feature/SCRUM-253-modular-monolith` created at `9c07646`. Tracking doc written. Railway staging is still offline (since 2026-10-19).
+- **2026-11-29** — Phase 0 closed: backend freeze on `main` agreed; no real data, so Supabase starts empty. Phase 1 plan written; work starts on `feature/SCRUM-253-p1-skeleton`.
