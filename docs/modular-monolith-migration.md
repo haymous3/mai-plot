@@ -148,7 +148,7 @@ backend/
 └── tests/<module>/
 ```
 
-*(Built on `feature/SCRUM-253-p1-skeleton`; tick each box when that PR merges.)*
+*(Built on `feature/SCRUM-253-p1-skeleton`, **PR #271** into the integration branch; tick each box when it merges.)*
 
 - [ ] `backend/` package, `ENABLED_MODULES` setting, dispatcher with one `/health` — built (`maiplot/main.py`, `core/dispatch.py`, `core/modules.py`)
 - [ ] One Celery app + one beat, with routing that keeps each module's old queue — built (`core/celery.py`, `maiplot/worker.py`)
@@ -259,4 +259,4 @@ Nothing merges to `main` until every box is ticked.
 
 - **2026-11-29** — Pros/cons reviewed; modular monolith + Supabase Frankfurt approved. Tag `microservices-v1`, branch `archive/microservices` and integration branch `feature/SCRUM-253-modular-monolith` created at `9c07646`. Tracking doc written. Railway staging is still offline (since 2026-10-19).
 - **2026-11-29** — Phase 0 closed: backend freeze on `main` agreed; no real data, so Supabase starts empty. Phase 1 plan written; work starts on `feature/SCRUM-253-p1-skeleton`.
-- **2026-11-29** — Phase 1 skeleton built on `feature/SCRUM-253-p1-skeleton` (10 tasks, 57 tests passing + 2 that switch on as modules arrive). Findings: 131 module routes and 20 tasks recorded as the contract; **no cross-service route overlap**, so the dispatcher cannot misroute; FastAPI ships its own private default-lifespan class (handled). PR into the integration branch.
+- **2026-11-29** — Phase 1 skeleton built on `feature/SCRUM-253-p1-skeleton` (10 tasks, 57 tests passing + 2 that switch on as modules arrive). Findings: 131 module routes and 20 tasks recorded as the contract; **no cross-service route overlap**, so the dispatcher cannot misroute; FastAPI ships its own private default-lifespan class (handled). PR #271 into the integration branch.
