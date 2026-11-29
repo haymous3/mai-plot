@@ -29,7 +29,9 @@ def _files(name: str, with_migrations: bool) -> dict[str, str]:
         """
     }
     if with_migrations:
-        files["alembic.ini"] = f"[alembic]\nscript_location = migrations\nservice_name = {name}-service\n"
+        files["alembic.ini"] = (
+            f"[alembic]\nscript_location = migrations\nservice_name = {name}-service\n"
+        )
     return files
 
 
@@ -75,6 +77,6 @@ def test_script_location_is_absolute(
 
 def test_main_with_no_modules_runs_nothing(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[str] = []
-    monkeypatch.setattr(migrate.command, "upgrade", lambda cfg, rev: calls.append(rev))
+    monkeypatch.setattr("alembic.command.upgrade", lambda cfg, rev: calls.append(rev))
     migrate.main()
     assert calls == []

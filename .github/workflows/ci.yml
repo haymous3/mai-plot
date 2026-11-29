@@ -58,7 +58,9 @@ jobs:
           echo "Changed files:"; echo "$CHANGED"
 
           # A shared/root file affects every build → treat all as changed.
-          if echo "$CHANGED" | grep -qE '^(pyproject\.toml|uv\.lock|docker-compose\.ya?ml|init\.sql|scripts/|\.github/)'; then
+          # backend/ (the SCRUM-253 monolith) counts as shared: services move
+          # into it one by one, so a change there can affect any of them.
+          if echo "$CHANGED" | grep -qE '^(pyproject\.toml|uv\.lock|docker-compose\.ya?ml|init\.sql|scripts/|\.github/|backend/)'; then
             echo "Shared/root file changed → full build."
             echo "services=$(json_array $ALL)" >> "$GITHUB_OUTPUT"
             echo "frontend=true" >> "$GITHUB_OUTPUT"
@@ -101,10 +103,10 @@ jobs:
         run: uv sync --all-packages
 
       - name: ruff check
-        run: uv run ruff check services/
+        run: uv run ruff check services/ backend/
 
       - name: ruff format --check
-        run: uv run ruff format --check services/
+        run: uv run ruff format --check services/ backend/
 
   # ---------------------------------------------------------------------------
   # Typecheck — mypy per service. The workspace has duplicate `app` packages
@@ -134,6 +136,11 @@ jobs:
             echo "==> mypy $svc"
             (cd "$svc" && uv run mypy app tests)
           done
+          echo "==> mypy backend"
+          (cd backend && uv run mypy maiplot tests)
+
+      - name: Module boundaries (import-linter)
+        run: cd backend && uv run lint-imports
 
   # ---------------------------------------------------------------------------
   # Test — bring up postgres + redis from our docker-compose.yml (uses
@@ -229,6 +236,14 @@ jobs:
               mv "$svc.coverage" ".coverage.$svc_name"
             fi
           done
+          # The SCRUM-253 monolith. Its own `maiplot` package never collides
+          # with the services' `app`, but it runs separately like they do.
+          echo "==> pytest backend"
+          (cd backend && uv run pytest --cov=maiplot --cov-append --cov-config=../pyproject.toml \
+            --cov-report= --cov-report=term)
+          if [ -f backend/.coverage ]; then
+            mv backend/.coverage .coverage.backend
+          fi
           # Combine all per-service .coverage.* files into one and emit xml.
           uv run coverage combine || true
           uv run coverage xml -o coverage.xml || true

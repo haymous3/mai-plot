@@ -19,7 +19,9 @@ def _module_files(name: str) -> dict[str, str]:
         "module.py": f"""
             from maiplot.core.modules import ModuleSpec
 
-            SPEC = ModuleSpec(name="{name}", package="fakeapp.{name}", app="fakeapp.{name}.main:app")
+            SPEC = ModuleSpec(
+                name="{name}", package="fakeapp.{name}", app="fakeapp.{name}.main:app"
+            )
         """,
         "main.py": f"""
             from fastapi import FastAPI

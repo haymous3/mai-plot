@@ -99,10 +99,10 @@ def test_tasks_and_queue_match_snapshot(name: str) -> None:
 def test_dispatcher_sends_every_snapshot_route_to_its_module() -> None:
     app = create_app()
     misrouted = [
-        f"{method} {route['path']}: expected {name}, got {app.owner_of(method, _sample(route['path']))}"
+        f"{method} {route['path']}: expected {name}, got {owner}"
         for name in app.modules
         for route in _snapshot(name)["routes"]
         for method in route["methods"]
-        if app.owner_of(method, _sample(route["path"])) != name
+        if (owner := app.owner_of(method, _sample(route["path"]))) != name
     ]
     assert misrouted == []

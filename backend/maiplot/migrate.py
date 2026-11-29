@@ -28,7 +28,9 @@ Upgrade = Callable[[Config, str], None]
 
 
 def _order(spec: ModuleSpec) -> int:
-    return MIGRATION_ORDER.index(spec.name) if spec.name in MIGRATION_ORDER else len(MIGRATION_ORDER)
+    return (
+        MIGRATION_ORDER.index(spec.name) if spec.name in MIGRATION_ORDER else len(MIGRATION_ORDER)
+    )
 
 
 def run_migrations(specs: Sequence[ModuleSpec], upgrade: Upgrade | None = None) -> list[str]:

@@ -3,8 +3,8 @@ opening its own (eight pools in one process would multiply connections)."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
-from typing import Any
+from collections.abc import AsyncGenerator, AsyncIterator
+from typing import Any, cast
 from unittest.mock import AsyncMock
 
 import pytest
@@ -44,7 +44,7 @@ async def test_dispose_resets() -> None:
 async def test_get_session_commits_on_success(monkeypatch: pytest.MonkeyPatch) -> None:
     session = _FakeSession()
     monkeypatch.setattr(db, "get_sessionmaker", lambda: lambda: session)
-    gen = db.get_session()
+    gen = cast(AsyncGenerator[object, None], db.get_session())
     assert await gen.__anext__() is session
     with pytest.raises(StopAsyncIteration):
         await gen.__anext__()
@@ -55,7 +55,7 @@ async def test_get_session_commits_on_success(monkeypatch: pytest.MonkeyPatch) -
 async def test_get_session_rolls_back_on_error(monkeypatch: pytest.MonkeyPatch) -> None:
     session = _FakeSession()
     monkeypatch.setattr(db, "get_sessionmaker", lambda: lambda: session)
-    gen = db.get_session()
+    gen = cast(AsyncGenerator[object, None], db.get_session())
     await gen.__anext__()
     with pytest.raises(RuntimeError, match="boom"):
         await gen.athrow(RuntimeError("boom"))

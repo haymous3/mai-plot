@@ -83,7 +83,7 @@ def main() -> None:
     for service_dir in sorted(p for p in SERVICES.iterdir() if (p / "app" / "main.py").exists()):
         record = snapshot(service_dir)
         (OUT / f"{service_dir.name}.json").write_text(
-            json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+            json.dumps(record, indent=2, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
         )
         celery = record["celery"]
         total += len(record["routes"])

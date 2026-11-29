@@ -105,8 +105,7 @@ def load_specs(names: Sequence[str], root: str = "maiplot") -> tuple[ModuleSpec,
             raise ValueError(f"{root}.{name}.module SPEC.name is {spec.name!r}, expected {name!r}")
         if spec.package != f"{root}.{name}":
             raise ValueError(
-                f"{root}.{name}.module SPEC.package is {spec.package!r}, "
-                f"expected {root}.{name!r}"
+                f"{root}.{name}.module SPEC.package is {spec.package!r}, expected {root}.{name!r}"
             )
         specs.append(spec)
     return tuple(specs)

@@ -3,7 +3,7 @@ module app that owns the route, so every module keeps its own behaviour."""
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, MutableMapping
 from contextlib import asynccontextmanager
 from typing import Any
 
@@ -114,7 +114,9 @@ def test_modules_property(dispatcher: ModuleDispatcher) -> None:
 
 def test_duplicate_method_and_path_across_modules_refused() -> None:
     with pytest.raises(DuplicateRouteError, match=r"GET /a/items.*'a'.*'dup'"):
-        ModuleDispatcher([("a", _module_app("a", "/a/items")), ("dup", _module_app("dup", "/a/items"))])
+        ModuleDispatcher(
+            [("a", _module_app("a", "/a/items")), ("dup", _module_app("dup", "/a/items"))]
+        )
 
 
 def test_module_with_startup_handler_refused() -> None:
@@ -144,10 +146,10 @@ async def test_lifespan_scope_completes(dispatcher: ModuleDispatcher) -> None:
     incoming: list[dict[str, Any]] = [{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}]
     sent: list[str] = []
 
-    async def receive() -> dict[str, Any]:
+    async def receive() -> MutableMapping[str, Any]:
         return incoming.pop(0)
 
-    async def send(message: dict[str, Any]) -> None:
+    async def send(message: MutableMapping[str, Any]) -> None:
         sent.append(message["type"])
 
     await dispatcher({"type": "lifespan"}, receive, send)

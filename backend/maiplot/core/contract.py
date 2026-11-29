@@ -45,7 +45,9 @@ def extract_routes(app: FastAPI, package: str) -> list[RouteRecord]:
         {
             "methods": sorted(route.methods),
             "path": route.path,
-            "endpoint": f"{_relative(route.endpoint.__module__, package)}.{route.endpoint.__name__}",
+            "endpoint": _relative(route.endpoint.__module__, package)
+            + "."
+            + route.endpoint.__name__,
         }
         for route in app.routes
         if isinstance(route, APIRoute) and route.path not in CORE_PATHS

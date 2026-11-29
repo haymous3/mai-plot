@@ -46,7 +46,7 @@ def test_extract_routes_skips_core_paths_and_strips_package() -> None:
 def test_extract_celery_lists_only_package_tasks_and_beat() -> None:
     app = Celery("t")
 
-    @app.task(name="x.y")  # type: ignore[untyped-decorator]
+    @app.task(name="x.y")
     def do() -> None:
         return None
 
