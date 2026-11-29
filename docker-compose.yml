@@ -540,13 +540,26 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     command: celery -A app.celery_app beat --loglevel=INFO
 
+  # SCRUM-253: analytics now lives in the monolith (backend/maiplot/analytics).
+  # Same container name, port and Kong upstream (analytics-service:8000); the
+  # one backend image runs with ENABLED_MODULES=analytics (split mode) until
+  # Phase 4 collapses the moved modules into a single api container.
   analytics-service:
     <<: *fastapi-defaults
     build:
-      context: ./services/analytics-service
+      context: ./backend
     container_name: maiplot-analytics-service
     ports:
       - "8018:8000"
+    environment:
+      # A service-level `environment:` REPLACES the anchor's (YAML merge is
+      # shallow), so the defaults are repeated here in full.
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://maiplot:change-me-local@postgres:5432/maiplot}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENV: ${ENV:-local}
+      ENABLED_MODULES: analytics
 
   # =====================================================================
   # Frontend (Next.js)

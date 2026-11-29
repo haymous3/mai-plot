@@ -18,11 +18,21 @@ ENV PYTHONUNBUFFERED=1 \
 
 WORKDIR /srv
 
+# Install EXACTLY the versions the tests ran against. requirements.lock.txt is
+# exported from uv.lock (CI fails if it drifts):
+#   uv export --frozen --no-hashes --no-header --package maiplot-backend \
+#     --no-dev --no-emit-workspace -o backend/requirements.lock.txt
+# A plain `pip install .` resolves the newest versions instead: the first
+# build pulled FastAPI 0.165 against a lock of 0.136, whose include_router()
+# no longer flattens routes, and every module route 404'd in the container.
+COPY requirements.lock.txt ./
+RUN pip install -r requirements.lock.txt
+
 COPY pyproject.toml ./
 # Each module's alembic.ini and migrations/ live inside its package, so this
 # one COPY ships the code AND every module's migration history.
 COPY maiplot/ ./maiplot/
-RUN pip install .
+RUN pip install --no-deps .
 
 EXPOSE 8000
 

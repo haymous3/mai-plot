@@ -47,14 +47,18 @@ class ModuleDispatcher:
         for name, app in apps:
             for route in app.routes:
                 path = getattr(route, "path", None)
-                if path is None or path in CORE_PATHS:
+                if path in CORE_PATHS:
                     continue
-                for method in sorted(_route_methods(route)):
-                    other = owners.setdefault((method, path), name)
-                    if other != name:
-                        raise DuplicateRouteError(
-                            f"{method} {path} is defined by both {other!r} and {name!r}"
-                        )
+                # A route with no `.path` (FastAPI >=0.16x keeps an included
+                # router as one `_IncludedRouter`) still answers matches(), so
+                # it is dispatched too; only the duplicate check needs a path.
+                if path is not None:
+                    for method in sorted(_route_methods(route)):
+                        other = owners.setdefault((method, path), name)
+                        if other != name:
+                            raise DuplicateRouteError(
+                                f"{method} {path} is defined by both {other!r} and {name!r}"
+                            )
                 self._routes.append((route, name, app))
 
     @property

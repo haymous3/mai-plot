@@ -13,6 +13,9 @@ from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.responses import PlainTextResponse
+from starlette.routing import BaseRoute, Match, NoMatchFound
+from starlette.types import Receive, Scope, Send
 
 from maiplot.core.dispatch import DuplicateRouteError, ModuleDispatcher
 
@@ -183,6 +186,31 @@ async def test_lifespan_state_is_refused_at_startup() -> None:
 
     sent = await _run_lifespan(ModuleDispatcher([("a", FastAPI(lifespan=lifespan))]))
     assert sent == ["lifespan.startup.failed"]
+
+
+class _PathlessRoute(BaseRoute):
+    """Shaped like FastAPI >=0.16x's `_IncludedRouter`: answers matches() but
+    has no `.path` (found when the image installed a newer FastAPI)."""
+
+    def matches(self, scope: Scope) -> tuple[Match, Scope]:
+        return (Match.FULL, {}) if scope["path"] == "/pathless" else (Match.NONE, {})
+
+    def url_path_for(self, name: str, /, **path_params: Any) -> Any:
+        raise NoMatchFound(name, path_params)
+
+    async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
+        await PlainTextResponse("pathless")(scope, receive, send)
+
+
+async def test_route_without_a_path_is_still_dispatched() -> None:
+    app = FastAPI()
+    app.router.routes.append(_PathlessRoute())
+    dispatcher = ModuleDispatcher([("p", app)])
+    assert dispatcher.owner_of("GET", "/pathless") == "p"
+    transport = httpx.ASGITransport(app=dispatcher)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        response = await c.get("/pathless")
+    assert (response.status_code, response.text) == (200, "pathless")
 
 
 def test_owner_of(dispatcher: ModuleDispatcher) -> None:

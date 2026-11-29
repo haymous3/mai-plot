@@ -75,6 +75,19 @@ def test_no_route_is_claimed_by_an_earlier_module() -> None:
     assert clashes == []
 
 
+def test_task_names_unique_across_services() -> None:
+    """The monolith has ONE Celery registry, which silently keeps only the last
+    task registered under a name. As separate services, two could share a name
+    without harm; as modules, one of them would vanish. Prove none do."""
+    owners: dict[str, list[str]] = {}
+    for name in MIGRATION_ORDER:
+        celery = _snapshot(name)["celery"]
+        for task in celery["tasks"] if celery else []:
+            owners.setdefault(task, []).append(name)
+    assert {task: names for task, names in owners.items() if len(names) > 1} == {}
+    assert len(owners) == 20
+
+
 @pytest.mark.parametrize("name", MODULES)
 def test_routes_match_snapshot(name: str) -> None:
     (spec,) = load_specs([name])

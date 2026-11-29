@@ -36,7 +36,10 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           set -euo pipefail
-          ALL="auth-service listing-service document-service transaction-service loan-service notification-service realtor-service analytics-service"
+          # Services still under services/. A service that has moved into the
+          # monolith (SCRUM-253) leaves this list; its code is built and
+          # smoke-tested by the build-backend job instead.
+          ALL="auth-service listing-service document-service transaction-service loan-service notification-service realtor-service"
 
           json_array() {
             local out="[" first=1 x
@@ -107,6 +110,14 @@ jobs:
 
       - name: ruff format --check
         run: uv run ruff format --check services/ backend/
+
+      # The backend image installs backend/requirements.lock.txt, so it must be
+      # exactly what uv.lock resolves (the versions every test ran against).
+      - name: backend/requirements.lock.txt matches uv.lock
+        run: |
+          uv export --frozen --no-hashes --no-header --package maiplot-backend \
+            --no-dev --no-emit-workspace -o /tmp/requirements.lock.txt
+          diff -u backend/requirements.lock.txt /tmp/requirements.lock.txt
 
   # ---------------------------------------------------------------------------
   # Typecheck — mypy per service. The workspace has duplicate `app` packages
@@ -315,6 +326,75 @@ jobs:
             --tag maiplot-${{ matrix.service }}:ci
             --cache-from type=gha,scope=${{ matrix.service }}
             --cache-to type=gha,mode=max,scope=${{ matrix.service }}
+
+  # ---------------------------------------------------------------------------
+  # Backend image (SCRUM-253 modular monolith) — build it, then boot it the way
+  # docker-compose runs a moved service (ENABLED_MODULES=<module>, split mode)
+  # and prove the module is served and its migrations shipped inside the image.
+  # ---------------------------------------------------------------------------
+  build-backend:
+    name: Build + smoke backend image
+    needs: changes
+    if: ${{ needs.changes.outputs.services != '[]' }}
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Export GitHub Actions runtime (for the gha build cache)
+        uses: crazy-max/ghaction-github-runtime@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub (optional)
+        if: ${{ env.DOCKERHUB_USERNAME != '' }}
+        uses: docker/login-action@v3
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+
+      - name: Build backend (retry on Docker Hub flake)
+        uses: nick-fields/retry@v3
+        with:
+          timeout_minutes: 15
+          max_attempts: 3
+          retry_wait_seconds: 20
+          command: >
+            docker buildx build ./backend --load
+            --tag maiplot-backend:ci
+            --cache-from type=gha,scope=backend
+            --cache-to type=gha,mode=max,scope=backend
+
+      - name: Smoke — each moved module boots alone and ships its migrations
+        run: |
+          set -euo pipefail
+          for module in analytics; do
+            echo "==> ENABLED_MODULES=$module"
+            docker run -d --name "smoke-$module" -p 8000:8000 \
+              -e ENABLED_MODULES="$module" -e OTEL_SDK_DISABLED=true maiplot-backend:ci
+            body=""
+            for i in $(seq 1 30); do
+              body=$(curl -fsS http://localhost:8000/health || true)
+              [ -n "$body" ] && break
+              sleep 1
+            done
+            echo "$body"
+            echo "$body" | python3 -c "import json,sys; d=json.load(sys.stdin); assert d['modules']==['$module'], d"
+            # /health alone is not enough: the first image build served /health
+            # while every module route 404'd. Hit a real route from the module's
+            # contract snapshot; anything but 404 proves it is dispatched.
+            route=$(python3 -c "import json; d = json.load(open('backend/tests/contract/snapshots/$module-service.json')); print(next(r['path'] for r in d['routes'] if 'GET' in r['methods'] and '{' not in r['path']))")
+            code=$(curl -s -o /dev/null -w '%{http_code}' "http://localhost:8000$route")
+            echo "GET $route -> $code"
+            [ "$code" != "404" ]
+            docker rm -f "smoke-$module"
+            # Run from / so Python imports the INSTALLED package, not /srv's copy.
+            docker run --rm -w / maiplot-backend:ci python -c \
+              "import pathlib, maiplot.$module as m; p = pathlib.Path(m.__file__).parent; assert (p / 'alembic.ini').is_file() and (p / 'migrations' / 'env.py').is_file(), p"
+          done
 
   # ---------------------------------------------------------------------------
   # Frontend (Next.js admin dashboard) — lint, typecheck, unit tests, build.

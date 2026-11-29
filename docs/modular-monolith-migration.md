@@ -170,7 +170,7 @@ keep that module's tests green before starting the next.
 
 | Order | Module | App LOC | Test files | Migrations | Status | PR |
 |---|---|---|---|---|---|---|
-| 1 | analytics | 920 | 8 | 1 | ⚪ | |
+| 1 | analytics | 920 | 8 | 1 | 🟡 PR raised | see below |
 | 2 | notification | 3,909 | 28 | 5 | ⚪ | |
 | 3 | loan | 3,733 | 25 | 4 | ⚪ | |
 | 4 | document | 4,346 | 30 | 4 | ⚪ | |
@@ -180,6 +180,8 @@ keep that module's tests green before starting the next.
 | 8 | auth | 12,868 | 86 | 20 | ⚪ | |
 
 - [ ] Each moved service's `services/<x>-service/` directory deleted in the same PR (it is preserved in `microservices-v1`)
+
+**Move recipe** (proven on analytics): `python backend/scripts/move_module.py <svc>-service <name>`, then add `maiplot/<name>/module.py` (SPEC), the module's extra dependencies in `backend/pyproject.toml`, the module to both import-linter contracts, the module to the `build-backend` smoke loop in CI, and the service's compose entry switched to the backend image with `ENABLED_MODULES=<name>`; remove `<svc>-service` from CI's `ALL` list. Contract tests activate on their own.
 - [ ] `main` merged into the integration branch after each PR, so backend fixes landing on `main` are not lost. **Rule:** a backend change merged into `main` during the freeze means merging `main` in AND regenerating that service's contract snapshot before it moves (done for #270 / listing in Phase 2 PR 1).
 
 **Done when:** `services/` is gone and every guard-rail test from Phase 1 passes.
@@ -189,15 +191,16 @@ keep that module's tests green before starting the next.
 - [ ] auth → transaction "open deals" check (`adapters/deals.py`): in-process implementation, HTTP kept for split mode
 - [ ] realtor → auth registration number (`adapters/registration_number.py`): in-process, so it no longer forwards the admin's bearer token or answers 503
 - [ ] Catalogue every cross-module table read/write that exists today (e.g. other modules reading listing `cdn_url`). Document them here; leave them unchanged.
+- [ ] Point every module's `db.py` at the shared engine (`maiplot.core.db`). Not done during the moves, because each module's integration fixtures override `DATABASE_URL` and clear that module's own settings cache; switch the fixtures and the modules together.
 
 ### Phase 4 — Infrastructure
 
 - [ ] One `backend/Dockerfile`; container starts `api`, `worker` or `beat` by command
-- [ ] `docker-compose.yml`: postgres, redis, kong, api, worker, beat (+ observability), down from ~31 services
+- [ ] `docker-compose.yml`: postgres, redis, kong, api, worker, beat (+ observability), down from ~31 services. *(Until then each moved service's compose entry runs the backend image with `ENABLED_MODULES=<module>`, keeping its old name, port and Kong upstream; analytics since Phase 2 PR 1.)*
 - [ ] Kong: every route's upstream → `maiplot-api`; paths, JWT, rate-limit and IP-restriction plugins unchanged; `infra/kong/smoke.sh` passes
 - [ ] CI: one backend job (ruff over `backend/`, mypy, pytest with Postgres **and** Redis, import-linter)
 - [ ] Railway: new `maiplot-api`, `maiplot-worker`, `maiplot-beat` services. The 18 old app services are **stopped, not deleted**, until Phase 7.
-- [ ] `render.yaml` updated the same way
+- [ ] `render.yaml` updated the same way. ⚠️ Its `analytics-service` still has `rootDir: services/analytics-service`, which no longer exists on the integration branch; harmless while Render deploys from `main`, but it must be fixed before Phase 7 merges.
 - [ ] Settings check (moved here from Phase 1: it only matters once one process serves every module). List the environment variable names read by more than one module (`DATABASE_URL`, `JWT_*`, `CELERY_*`, `ADMIN_IP_ALLOWLIST`, `NOTIFICATIONS_ENABLED`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, …) and confirm their **deployed** values agree across the old Railway services.
 - [ ] Pre-push gate (memory note) updated for the new paths
 
@@ -252,6 +255,7 @@ Nothing merges to `main` until every box is ticked.
 | Supabase pooler breaks asyncpg | Session-mode pooler; transaction mode only with prepared statements disabled. |
 | Tables exposed through Supabase's Data API | Data API disabled + grants revoked; checked in Phase 6. |
 | PII stored outside Africa (§9) | Accepted deviation (D5), recorded in CLAUDE.md §9 in Phase 7. |
+| **Images install untested library versions** (found 2026-11-29). Every service Dockerfile runs `pip install .`, which resolves the NEWEST versions, not `uv.lock`'s: the first backend image pulled FastAPI 0.165 against a lock of 0.136 and every module route 404'd. | Backend image now installs `backend/requirements.lock.txt` (exported from `uv.lock`, CI fails on drift) and its smoke test hits a real route per module. ⚠️ **The current production microservices on `main` have the same exposure.** Needs its own ticket; out of scope for this migration. |
 
 ---
 
