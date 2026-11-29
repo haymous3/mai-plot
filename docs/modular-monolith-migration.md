@@ -170,7 +170,7 @@ keep that module's tests green before starting the next.
 
 | Order | Module | App LOC | Test files | Migrations | Status | PR |
 |---|---|---|---|---|---|---|
-| 1 | analytics | 920 | 8 | 1 | 🟡 PR raised | see below |
+| 1 | analytics | 920 | 8 | 1 | 🟡 PR raised | #272 |
 | 2 | notification | 3,909 | 28 | 5 | ⚪ | |
 | 3 | loan | 3,733 | 25 | 4 | ⚪ | |
 | 4 | document | 4,346 | 30 | 4 | ⚪ | |
@@ -264,3 +264,4 @@ Nothing merges to `main` until every box is ticked.
 - **2026-11-29** — Pros/cons reviewed; modular monolith + Supabase Frankfurt approved. Tag `microservices-v1`, branch `archive/microservices` and integration branch `feature/SCRUM-253-modular-monolith` created at `9c07646`. Tracking doc written. Railway staging is still offline (since 2026-10-19).
 - **2026-11-29** — Phase 0 closed: backend freeze on `main` agreed; no real data, so Supabase starts empty. Phase 1 plan written; work starts on `feature/SCRUM-253-p1-skeleton`.
 - **2026-11-29** — Phase 1 skeleton built on `feature/SCRUM-253-p1-skeleton` (10 tasks, 57 tests passing + 2 that switch on as modules arrive). Findings: 131 module routes and 20 tasks recorded as the contract; **no cross-service route overlap**, so the dispatcher cannot misroute; FastAPI ships its own private default-lifespan class (handled). PR #271 into the integration branch.
+- **2026-11-29** — Phase 1 merged (#271). Phase 2 PR 1 (#272): `main` synced (#270, listing snapshot now 132 routes); analytics moved with the new move tool; one backend image pinned to `uv.lock`; compose runs analytics from it with `ENABLED_MODULES=analytics`. Booting the real image found 3 bugs (FastAPI version drift → every module route 404; path-less routes dropped; include_router lifespan wrapping), all fixed with tests. ⚠️ The services' Dockerfiles on `main` share the version-drift exposure (see Risks).
