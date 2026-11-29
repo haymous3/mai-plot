@@ -15,8 +15,8 @@ item is merged, and add a dated line to the [Progress log](#progress-log).
 | Phase | What | Status | PR(s) |
 |---|---|---|---|
 | 0 | Prep: decisions, branches, this doc | 🟢 Done | — |
-| 1 | Skeleton: one app, one worker, guard-rail tests | 🟡 Built, PR awaiting merge | see Phase 1 |
-| 2 | Move the 8 services in as modules, one at a time | ⚪ Not started | — |
+| 1 | Skeleton: one app, one worker, guard-rail tests | 🟢 Done | #271 |
+| 2 | Move the 8 services in as modules, one at a time | 🟡 In progress (analytics) | — |
 | 3 | Replace the 2 internal HTTP calls with in-process calls | ⚪ Not started | — |
 | 4 | Infrastructure: Docker, compose, Kong, Railway, CI | ⚪ Not started | — |
 | 5 | Parity gate: prove everything still works | ⚪ Not started | — |
@@ -148,17 +148,17 @@ backend/
 └── tests/<module>/
 ```
 
-*(Built on `feature/SCRUM-253-p1-skeleton`, **PR #271** into the integration branch; tick each box when it merges.)*
+*(**PR #271 merged** into the integration branch, 2026-11-29.)*
 
-- [ ] `backend/` package, `ENABLED_MODULES` setting, dispatcher with one `/health` — built (`maiplot/main.py`, `core/dispatch.py`, `core/modules.py`)
-- [ ] One Celery app + one beat, with routing that keeps each module's old queue — built (`core/celery.py`, `maiplot/worker.py`)
-- [ ] `migrate` command that runs every module's Alembic history in a fixed safe order (realtor + loan before transaction; fixes the cold-database ordering trap) — built (`maiplot/migrate.py`; `scripts/migrate-all.sh` now also runs moved modules at the same position)
-- [ ] Guard-rail tests — built (`tests/contract/`):
-  - [ ] route table equals the microservices route snapshot (**131** module routes; the 8 per-service `/health` endpoints are now one core `/health`). No duplicate method + path, and no route can be captured by another module's route pattern: checked against the snapshots and passing today
-  - [ ] task registry equals the microservices task-name snapshot (20 tasks), each on its old queue
-  - [ ] app boots with every single module enabled alone
-- [ ] `import-linter` contracts in CI — built (one contract: core never imports the composition roots)
-- [ ] Shared telemetry (providers set once per process, every module app instrumented) and one shared DB engine — built (`core/telemetry.py`, `core/db.py`)
+- [x] `backend/` package, `ENABLED_MODULES` setting, dispatcher with one `/health` (`maiplot/main.py`, `core/dispatch.py`, `core/modules.py`)
+- [x] One Celery app + one beat, with routing that keeps each module's old queue (`core/celery.py`, `maiplot/worker.py`)
+- [x] `migrate` command that runs every module's Alembic history in a fixed safe order (realtor + loan before transaction; fixes the cold-database ordering trap) (`maiplot/migrate.py`; `scripts/migrate-all.sh` now also runs moved modules at the same position)
+- [x] Guard-rail tests (`tests/contract/`):
+  - [x] route table equals the microservices route snapshot (**131** module routes at microservices-v1, **132** after #270; the 8 per-service `/health` endpoints are now one core `/health`). No duplicate method + path, and no route can be captured by another module's route pattern: checked against the snapshots and passing today
+  - [x] task registry equals the microservices task-name snapshot (20 tasks), each on its old queue
+  - [x] app boots with every single module enabled alone
+- [x] `import-linter` contracts in CI (one contract: core never imports the composition roots)
+- [x] Shared telemetry (providers set once per process, every module app instrumented) and one shared DB engine (`core/telemetry.py`, `core/db.py`)
 
 **Done when:** the skeleton boots with zero modules, CI runs the guard-rail tests (they activate per module as each one moves in, so CI stays green), and the old `services/` tree is untouched.
 
@@ -180,7 +180,7 @@ keep that module's tests green before starting the next.
 | 8 | auth | 12,868 | 86 | 20 | ⚪ | |
 
 - [ ] Each moved service's `services/<x>-service/` directory deleted in the same PR (it is preserved in `microservices-v1`)
-- [ ] `main` merged into the integration branch after each PR, so backend fixes landing on `main` are not lost (e.g. PR #270, listing photos)
+- [ ] `main` merged into the integration branch after each PR, so backend fixes landing on `main` are not lost. **Rule:** a backend change merged into `main` during the freeze means merging `main` in AND regenerating that service's contract snapshot before it moves (done for #270 / listing in Phase 2 PR 1).
 
 **Done when:** `services/` is gone and every guard-rail test from Phase 1 passes.
 

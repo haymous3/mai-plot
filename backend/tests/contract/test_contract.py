@@ -45,8 +45,10 @@ def test_sample_paths() -> None:
 
 def test_snapshots_cover_exactly_the_known_modules() -> None:
     assert {p.stem for p in SNAPSHOTS.glob("*.json")} == {f"{n}-service" for n in MIGRATION_ORDER}
-    # The 139 route decorators across services/, minus the eight /health ones.
-    assert sum(len(_snapshot(n)["routes"]) for n in MIGRATION_ORDER) == 131
+    # The route decorators across services/ minus the eight /health ones: 131 at
+    # microservices-v1, +1 from #270 (GET /listings/media/{media_id}), merged
+    # into main during the freeze and pulled in before listing moves.
+    assert sum(len(_snapshot(n)["routes"]) for n in MIGRATION_ORDER) == 132
 
 
 def test_no_route_is_claimed_by_an_earlier_module() -> None:

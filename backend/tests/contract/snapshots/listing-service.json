@@ -64,6 +64,13 @@
       "path": "/listings"
     },
     {
+      "endpoint": "routes.listings.get_listing_media",
+      "methods": [
+        "GET"
+      ],
+      "path": "/listings/media/{media_id}"
+    },
+    {
       "endpoint": "routes.listings.list_my_listings",
       "methods": [
         "GET"
