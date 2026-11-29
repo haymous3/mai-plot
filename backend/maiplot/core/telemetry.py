@@ -131,7 +131,7 @@ def configure_stdout_logging() -> None:
     undiagnosable from the platform's own log view: the NIN adapter was logging
     the provider's exact status code and nobody could read it.
 
-    ⚠️ Called BEFORE the OTEL_SDK_DISABLED check in setup_telemetry, and
+    ⚠️ Called BEFORE the OTEL_SDK_DISABLED check in configure_telemetry, and
     deliberately so. That flag turns off OpenTelemetry, not logging; a service
     started with it set still has to be debuggable. Putting this after the
     early return is the one edit that would silently undo the whole ticket.
