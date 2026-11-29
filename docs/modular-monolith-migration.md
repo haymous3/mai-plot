@@ -117,7 +117,7 @@ tables. Reads of shared tables that already exist are catalogued in Phase 3.
 - [x] Integration branch `feature/SCRUM-253-modular-monolith` created
 - [x] This tracking doc created
 - [x] SCRUM-253 / SCRUM-254 added to `plan.md`
-- [ ] Tag + archive branch + integration branch pushed to GitHub
+- [x] Tag + archive branch + integration branch pushed to GitHub (2026-11-29)
 - [ ] **Open:** is there real user data in the Railway Postgres that must be copied to Supabase, or can Supabase start empty? (Needed before Phase 6.)
 - [ ] **Open:** backend freeze on `main` during Phases 1–5 (urgent fixes only). Agree yes/no.
 
