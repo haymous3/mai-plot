@@ -16,7 +16,7 @@ item is merged, and add a dated line to the [Progress log](#progress-log).
 |---|---|---|---|
 | 0 | Prep: decisions, branches, this doc | 🟢 Done | — |
 | 1 | Skeleton: one app, one worker, guard-rail tests | 🟢 Done | #271 |
-| 2 | Move the 8 services in as modules, one at a time | 🟡 In progress (analytics, notification) | #272, #274 |
+| 2 | Move the 8 services in as modules, one at a time | 🟡 In progress (2 of 8 merged: analytics, notification) | #272, #274, #275 |
 | 3 | Replace the 2 internal HTTP calls with in-process calls | ⚪ Not started | — |
 | 4 | Infrastructure: Docker, compose, Kong, Railway, CI | ⚪ Not started | — |
 | 5 | Parity gate: prove everything still works | ⚪ Not started | — |
@@ -170,8 +170,8 @@ keep that module's tests green before starting the next.
 
 | Order | Module | App LOC | Test files | Migrations | Status | PR |
 |---|---|---|---|---|---|---|
-| 1 | analytics | 920 | 8 | 1 | 🟡 PR raised | #272 |
-| 2 | notification | 3,909 | 28 | 5 | 🟡 PR raised (stacked on #272) | #274 |
+| 1 | analytics | 920 | 8 | 1 | ✅ Merged | #272 |
+| 2 | notification | 3,909 | 28 | 5 | ✅ Merged (+ SCRUM-257 push-endpoint allowlist) | #274, #275 |
 | 3 | loan | 3,733 | 25 | 4 | ⚪ | |
 | 4 | document | 4,346 | 30 | 4 | ⚪ | |
 | 5 | listing | 6,322 | 41 | 6 | ⚪ | |
@@ -268,3 +268,4 @@ Nothing merges to `main` until every box is ticked.
 - **2026-11-29** — Phase 1 skeleton built on `feature/SCRUM-253-p1-skeleton` (10 tasks, 57 tests passing + 2 that switch on as modules arrive). Findings: 131 module routes and 20 tasks recorded as the contract; **no cross-service route overlap**, so the dispatcher cannot misroute; FastAPI ships its own private default-lifespan class (handled). PR #271 into the integration branch.
 - **2026-11-29** — Phase 1 merged (#271). Phase 2 PR 1 (#272): `main` synced (#270, listing snapshot now 132 routes); analytics moved with the new move tool; one backend image pinned to `uv.lock`; compose runs analytics from it with `ENABLED_MODULES=analytics`. Booting the real image found 3 bugs (FastAPI version drift → every module route 404; path-less routes dropped; include_router lifespan wrapping), all fixed with tests. ⚠️ The services' Dockerfiles on `main` share the version-drift exposure (see Risks).
 - **2026-11-30** — Phase 2 PR 2 (#274, stacked on #272): notification moved, the first module with Celery. Its five tasks keep their names and the `notification-service` queue on the shared app (beat entry via `SPEC`); routing test now asserts the shared app and the route. Found: (1) Celery shares tasks across apps, so leaving the service's own app in place passed every contract test while binding tasks to a second app; (2) two modules' `tests/integration/__init__.py` both imported as `integration.conftest` under importlib mode, which broke collection; the move tool now drops empty test markers; (3) compose's notification API container only ever received `UNSUBSCRIBE_SECRET` (no `DATABASE_URL`/`REDIS_URL`/`JWT_SECRET`); the moved entry repeats the defaults like analytics. Also SCRUM-255 (#273, `main`): fonts self-hosted after Google Fonts downloads broke the Vercel preview on #272; merge `main` in once it lands.
+- **2026-11-30** — #272, #274 and #275 merged. The stack landed through #272 (#275 into the notification branch, #274 into the analytics branch, then #272 here), so analytics, notification and SCRUM-257 arrived together. SCRUM-257 (#275): a push subscription is accepted only on a browser push service's own host, checked at registration and again before every send, with the host urllib3 will actually connect to compared against the host that was checked; the sender never follows a redirect. ⚠️ `main`'s `services/notification-service` still has the hole; port the fix if `main` is redeployed before Phase 7. `main` merged in (SCRUM-255 self-hosted fonts, #273), so this branch's frontend builds no longer download Google Fonts. Next module: loan.
