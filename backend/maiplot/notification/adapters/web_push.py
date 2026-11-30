@@ -23,9 +23,25 @@ from __future__ import annotations
 import logging
 import time
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Any, Protocol
+
+import requests
 
 logger = logging.getLogger(__name__)
+
+
+class NoRedirectSession(requests.Session):
+    """A requests session that RETURNS a redirect instead of following it (SCRUM-257).
+
+    The endpoint allowlist (push_endpoints.py) decides which host the worker
+    POSTs to; following a redirect would let that host's answer decide the
+    next one. Push services answer 201 or an error, never a redirect, so
+    pywebpush sees the 3xx as a failed push (status > 202) and raises.
+    """
+
+    def request(self, method: Any, url: Any, *args: Any, **kwargs: Any) -> requests.Response:
+        kwargs["allow_redirects"] = False
+        return super().request(method, url, *args, **kwargs)
 
 
 @dataclass(frozen=True)
@@ -99,16 +115,20 @@ class PyWebPushClient:
 
         started = time.perf_counter()
         try:
-            webpush(
-                subscription_info={
-                    "endpoint": subscription.endpoint,
-                    "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth},
-                },
-                data=payload,
-                vapid_private_key=self._vapid_private_key,
-                vapid_claims={"sub": self._vapid_subject},
-                ttl=self._ttl,
-            )
+            # A fresh session per send: sends run on worker threads, and a
+            # requests.Session is not safe to share across them.
+            with NoRedirectSession() as session:
+                webpush(
+                    subscription_info={
+                        "endpoint": subscription.endpoint,
+                        "keys": {"p256dh": subscription.p256dh, "auth": subscription.auth},
+                    },
+                    data=payload,
+                    vapid_private_key=self._vapid_private_key,
+                    vapid_claims={"sub": self._vapid_subject},
+                    ttl=self._ttl,
+                    requests_session=session,
+                )
         except WebPushException as exc:
             status = getattr(getattr(exc, "response", None), "status_code", None)
             duration_ms = (time.perf_counter() - started) * 1000
