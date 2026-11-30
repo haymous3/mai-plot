@@ -9,8 +9,12 @@ Only the browsers' own push services are real endpoints.
 from __future__ import annotations
 
 import pytest
+import requests
+from urllib3.util import parse_url
 
 from maiplot.notification.push_endpoints import is_allowed_push_endpoint
+
+BACKSLASH = "\\"
 
 ALLOWED = {
     "chrome / opera / samsung (FCM)": "https://fcm.googleapis.com/fcm/send/cXk:APA91b",
@@ -40,6 +44,23 @@ REFUSED = {
     "no scheme": "fcm.googleapis.com/fcm/send/x",
     "no host": "https:///x",
     "empty": "",
+    # Parser differentials: urlsplit (the check) and urllib3 (what requests
+    # actually connects to) disagree on these. urlsplit reads the host as
+    # `...notify.windows.com`; urllib3 treats the backslash as the start of the
+    # path and connects to 169.254.169.254.
+    "backslash before an allowed suffix": (
+        "https://169.254.169.254" + BACKSLASH + ".notify.windows.com/x"
+    ),
+    "backslash before an apple suffix": (
+        "https://transaction-service:8000" + BACKSLASH + "x.push.apple.com/"
+    ),
+    "tab in the host": "https://evil.exa\tmple.notify.windows.com/x",
+    "newline in the host": "https://evil.example\n.notify.windows.com/x",
+    "space in the host": "https://evil.example .notify.windows.com/x",
+    "percent-encoding in the host": "https://evil.example%2f.notify.windows.com/x",
+    "semicolon in the host": "https://evil.example;.notify.windows.com/x",
+    "non-ascii lookalike host": "https://ｆｃｍ.googleapis.com/x",
+    "leading space": " https://fcm.googleapis.com/x",
 }
 
 
@@ -51,3 +72,23 @@ def test_browser_push_services_are_allowed(endpoint: str) -> None:
 @pytest.mark.parametrize("endpoint", REFUSED.values(), ids=REFUSED.keys())
 def test_anything_else_is_refused(endpoint: str) -> None:
     assert is_allowed_push_endpoint(endpoint) is False
+
+
+def _host_requests_connects_to(endpoint: str) -> str:
+    """The host the SENDER will actually contact (pywebpush posts with requests)."""
+    prepared = requests.Request("POST", endpoint).prepare().url or ""
+    return (parse_url(prepared).host or "").rstrip(".").lower()
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [*ALLOWED.values(), *REFUSED.values()],
+    ids=[*ALLOWED.keys(), *REFUSED.keys()],
+)
+def test_an_allowed_endpoint_is_sent_to_the_host_that_was_checked(endpoint: str) -> None:
+    """Whatever the check accepts, requests must connect to an allowed push
+    host. This is what catches a disagreement between the two URL parsers."""
+    if not is_allowed_push_endpoint(endpoint):
+        return
+    host = _host_requests_connects_to(endpoint)
+    assert is_allowed_push_endpoint(f"https://{host}/"), host

@@ -12,7 +12,14 @@ written straight to the table, never went through the first one.
 
 from __future__ import annotations
 
+import re
 from urllib.parse import urlsplit
+
+from urllib3.exceptions import LocationParseError
+from urllib3.util import parse_url
+
+# A DNS host name, nothing else: no `%`, `;`, `\`, brackets or whitespace.
+_HOST_NAME = re.compile(r"[a-z0-9.-]+")
 
 # Hosts that ARE a browser push service.
 _PUSH_HOSTS = frozenset(
@@ -33,6 +40,15 @@ _PUSH_HOST_SUFFIXES = (
 
 def is_allowed_push_endpoint(endpoint: str) -> bool:
     """True only for an https URL on a browser push service's own host."""
+    # Printable ASCII with no spaces or backslashes. Push services mint plain
+    # ASCII URLs; anything else is where URL parsers start to disagree. The
+    # backslash is the proven case: urlsplit reads
+    # `https://169.254.169.254\.notify.windows.com/` as a notify.windows.com
+    # host, while urllib3 (what requests sends with) connects to 169.254.169.254.
+    if not endpoint.isascii() or "\\" in endpoint:
+        return False
+    if any(not ("!" <= char <= "~") for char in endpoint):
+        return False
     try:
         parts = urlsplit(endpoint)
         port = parts.port  # raises ValueError for a non-numeric/out-of-range port
@@ -45,4 +61,14 @@ def is_allowed_push_endpoint(endpoint: str) -> bool:
     if parts.username is not None or parts.password is not None:
         return False
     host = (parts.hostname or "").rstrip(".").lower()
+    if not _HOST_NAME.fullmatch(host):
+        return False
+    # Belt and braces: the host urllib3 will connect to must be the host
+    # checked here, so a parser disagreement can never pick the destination.
+    try:
+        sent_to = (parse_url(endpoint).host or "").rstrip(".").lower()
+    except LocationParseError:
+        return False
+    if sent_to != host:
+        return False
     return host in _PUSH_HOSTS or host.endswith(_PUSH_HOST_SUFFIXES)
