@@ -13,10 +13,20 @@ dependencies = [
     "asyncpg>=0.29",
     "alembic>=1.13",
     "pydantic-settings>=2.4",
+    # analytics (Phase 2 PR 1): verifies access tokens itself.
+    "pyjwt>=2.9",
     "redis>=5.0",
     # Plain celery (NOT celery[redis]) for the same reason as every service: the
     # [redis] extra pins redis <6.5 via kombu and would downgrade the workspace.
     "celery>=5.3",
+    # notification (Phase 2 PR 2): Resend email over HTTP, Web Push, SES.
+    "httpx>=0.27",
+    "pywebpush>=2.0",
+    "boto3>=1.34",
+    # notification (SCRUM-257): imported directly, not only through pywebpush.
+    # requests = the no-redirect session; urllib3 = the host requests connects to.
+    "requests>=2.31",
+    "urllib3>=2.0",
     "opentelemetry-sdk>=1.27",
     "opentelemetry-exporter-otlp>=1.27",
     "opentelemetry-instrumentation-fastapi>=0.48b0",
@@ -42,15 +52,29 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["maiplot"]
 
-# Module boundaries (`lint-imports` from backend/, run in CI). Phase 1 has one
-# rule: core is shared plumbing and must never reach up into the composition
-# roots, so any module can run without them. Each Phase 2 PR adds its module to
-# an independence contract that only allows imports of `maiplot.<module>.api`.
+# Module boundaries (`lint-imports` from backend/, run in CI). Core is shared
+# plumbing and never reaches up into the composition roots or into a module;
+# modules never import each other except through explicitly listed `api` imports.
 [tool.importlinter]
 root_package = "maiplot"
 
 [[tool.importlinter.contracts]]
-name = "core never imports the composition roots"
+name = "core never imports the composition roots or any module"
 type = "forbidden"
 source_modules = ["maiplot.core"]
-forbidden_modules = ["maiplot.main", "maiplot.worker", "maiplot.migrate"]
+# Every moved module is added here as it arrives (Phase 2).
+forbidden_modules = [
+    "maiplot.main",
+    "maiplot.worker",
+    "maiplot.migrate",
+    "maiplot.analytics",
+    "maiplot.notification",
+]
+
+[[tool.importlinter.contracts]]
+name = "modules are independent of each other"
+type = "independence"
+# Every moved module is added here as it arrives (Phase 2). When a module
+# needs another, it imports that module's `api` and the import is listed
+# under ignore_imports, so every cross-module dependency is explicit here.
+modules = ["maiplot.analytics", "maiplot.notification"]

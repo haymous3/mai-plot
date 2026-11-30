@@ -3,7 +3,7 @@
     python -m maiplot.migrate                          # every module
     ENABLED_MODULES=realtor python -m maiplot.migrate  # one module
 
-Each module keeps its own history and its own `alembic_version_<service>`
+Each module keeps its own history and its own `alembic_version_<name>`
 table, exactly as when it was a service, so an existing database upgrades
 with nothing re-stamped. DATABASE_URL is read by each module's env.py.
 """

@@ -45,8 +45,10 @@ def test_sample_paths() -> None:
 
 def test_snapshots_cover_exactly_the_known_modules() -> None:
     assert {p.stem for p in SNAPSHOTS.glob("*.json")} == {f"{n}-service" for n in MIGRATION_ORDER}
-    # The 139 route decorators across services/, minus the eight /health ones.
-    assert sum(len(_snapshot(n)["routes"]) for n in MIGRATION_ORDER) == 131
+    # The route decorators across services/ minus the eight /health ones: 131 at
+    # microservices-v1, +1 from #270 (GET /listings/media/{media_id}), merged
+    # into main during the freeze and pulled in before listing moves.
+    assert sum(len(_snapshot(n)["routes"]) for n in MIGRATION_ORDER) == 132
 
 
 def test_no_route_is_claimed_by_an_earlier_module() -> None:
@@ -73,6 +75,19 @@ def test_no_route_is_claimed_by_an_earlier_module() -> None:
     assert clashes == []
 
 
+def test_task_names_unique_across_services() -> None:
+    """The monolith has ONE Celery registry, which silently keeps only the last
+    task registered under a name. As separate services, two could share a name
+    without harm; as modules, one of them would vanish. Prove none do."""
+    owners: dict[str, list[str]] = {}
+    for name in MIGRATION_ORDER:
+        celery = _snapshot(name)["celery"]
+        for task in celery["tasks"] if celery else []:
+            owners.setdefault(task, []).append(name)
+    assert {task: names for task, names in owners.items() if len(names) > 1} == {}
+    assert len(owners) == 20
+
+
 @pytest.mark.parametrize("name", MODULES)
 def test_routes_match_snapshot(name: str) -> None:
     (spec,) = load_specs([name])
@@ -94,6 +109,21 @@ def test_tasks_and_queue_match_snapshot(name: str) -> None:
     for task_name in expected["tasks"]:
         routed = celery_app.amqp.router.route({}, task_name)
         assert routed["queue"].name == expected["queue"], task_name
+
+
+@pytest.mark.parametrize("name", MODULES)
+def test_enabled_modules_env_boots_only_that_module(
+    name: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Split mode, the way the image runs it: ENABLED_MODULES=<name>."""
+    from maiplot.core import settings
+
+    monkeypatch.setenv("ENABLED_MODULES", name)
+    settings.get_core_settings.cache_clear()
+    try:
+        assert create_app().modules == (name,)
+    finally:
+        settings.get_core_settings.cache_clear()
 
 
 def test_dispatcher_sends_every_snapshot_route_to_its_module() -> None:
