@@ -1,22 +1,10 @@
 import type { Metadata } from 'next';
-import { Archivo, Fraunces } from 'next/font/google';
+// Distinctive pairing: Fraunces, a high-contrast serif for the wordmark, and
+// Archivo, a clean grotesk for everything else. Self-hosted from the repo
+// (SCRUM-255) rather than downloaded from Google at build time; fonts.css
+// defines --font-display and --font-sans.
+import './fonts.css';
 import './globals.css';
-
-// Distinctive pairing: a high-contrast serif for the wordmark + a clean grotesk
-// for everything else. Avoids generic system/UI fonts.
-const fraunces = Fraunces({
-  subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  variable: '--font-display',
-  display: 'swap',
-});
-
-const archivo = Archivo({
-  subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
-  variable: '--font-sans',
-  display: 'swap',
-});
 
 export const metadata: Metadata = {
   // The favicon, touch icon and link-preview image are the file-convention
@@ -36,7 +24,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className={`${fraunces.variable} ${archivo.variable}`}>
+    <html lang="en">
       <body className="min-h-screen bg-white font-sans text-ink-900 antialiased">{children}</body>
     </html>
   );
