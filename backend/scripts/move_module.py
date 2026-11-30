@@ -8,7 +8,8 @@ What it does, all with `git mv`/`git rm` so history follows the files:
   services/<svc>/migrations/  -> backend/maiplot/<name>/migrations/
   services/<svc>/alembic.ini  -> backend/maiplot/<name>/alembic.ini
   services/<svc>/tests/       -> backend/tests/<name>/
-then rewrites `app.` imports and import-path strings to `maiplot.<name>.`,
+drops the tests' empty `__init__.py` markers, rewrites `app.` imports and
+import-path strings to `maiplot.<name>.`,
 points telemetry at maiplot.core.telemetry, deletes the module's own
 telemetry.py and everything left in services/<svc>/ (Dockerfile,
 pyproject.toml, the sys.path-hack conftest.py; all preserved at tag
@@ -86,6 +87,13 @@ def main(service: str, name: str, repo: Path = REPO) -> None:
     _git("mv", f"services/{service}/migrations", f"backend/maiplot/{name}/migrations")
     _git("mv", f"services/{service}/alembic.ini", f"backend/maiplot/{name}/alembic.ini")
     _git("mv", f"services/{service}/tests", f"backend/tests/{name}")
+    # Under backend/tests, pytest's importlib mode names a conftest inside a
+    # package by its package path: every service's tests/integration/ would be
+    # `integration.conftest`, and the second module to arrive fails collection.
+    # Without the markers each file is named by its path, which is unique.
+    for marker in sorted(tests.rglob("__init__.py")):
+        if not marker.read_text(encoding="utf-8").strip():
+            _git("rm", "-q", "-f", marker.relative_to(repo).as_posix())
     if (package / "telemetry.py").exists():
         # -f: `git mv` just staged this file, and plain `git rm` refuses staged
         # files. It is an unmodified copy, and the original stays at tag

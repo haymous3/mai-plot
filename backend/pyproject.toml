@@ -19,6 +19,14 @@ dependencies = [
     # Plain celery (NOT celery[redis]) for the same reason as every service: the
     # [redis] extra pins redis <6.5 via kombu and would downgrade the workspace.
     "celery>=5.3",
+    # notification (Phase 2 PR 2): Resend email over HTTP, Web Push, SES.
+    "httpx>=0.27",
+    "pywebpush>=2.0",
+    "boto3>=1.34",
+    # notification (SCRUM-257): imported directly, not only through pywebpush.
+    # requests = the no-redirect session; urllib3 = the host requests connects to.
+    "requests>=2.31",
+    "urllib3>=2.0",
     "opentelemetry-sdk>=1.27",
     "opentelemetry-exporter-otlp>=1.27",
     "opentelemetry-instrumentation-fastapi>=0.48b0",
@@ -55,7 +63,13 @@ name = "core never imports the composition roots or any module"
 type = "forbidden"
 source_modules = ["maiplot.core"]
 # Every moved module is added here as it arrives (Phase 2).
-forbidden_modules = ["maiplot.main", "maiplot.worker", "maiplot.migrate", "maiplot.analytics"]
+forbidden_modules = [
+    "maiplot.main",
+    "maiplot.worker",
+    "maiplot.migrate",
+    "maiplot.analytics",
+    "maiplot.notification",
+]
 
 [[tool.importlinter.contracts]]
 name = "modules are independent of each other"
@@ -63,4 +77,4 @@ type = "independence"
 # Every moved module is added here as it arrives (Phase 2). When a module
 # needs another, it imports that module's `api` and the import is listed
 # under ignore_imports, so every cross-module dependency is explicit here.
-modules = ["maiplot.analytics"]
+modules = ["maiplot.analytics", "maiplot.notification"]

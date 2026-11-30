@@ -431,27 +431,44 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     command: celery -A app.celery_app beat --loglevel=INFO
 
+  # SCRUM-253: same container name, port and Kong upstream
+  # (notification-service:8000); the one backend image runs with
+  # ENABLED_MODULES=notification (split mode) until Phase 4 collapses the moved
+  # modules into a single api container.
   notification-service:
     <<: *fastapi-defaults
     build:
-      context: ./services/notification-service
+      context: ./backend
     container_name: maiplot-notification-service
     ports:
       - "8016:8000"
     environment:
+      # A service-level `environment:` REPLACES the anchor's (YAML merge is
+      # shallow), so the defaults are repeated here in full. Before the move
+      # this block held ONLY UNSUBSCRIBE_SECRET, so the API container never got
+      # DATABASE_URL / REDIS_URL / JWT_SECRET and fell back to localhost.
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://maiplot:change-me-local@postgres:5432/maiplot}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENV: ${ENV:-local}
       # Must match the worker's value — it signs the email unsubscribe link, the
       # API verifies it (SCRUM-122).
       UNSUBSCRIBE_SECRET: ${UNSUBSCRIBE_SECRET:-change-me-to-a-long-random-unsubscribe-secret}
+      ENABLED_MODULES: notification
 
-  # Background worker for notification-service (SCRUM-80 SMS, SCRUM-79 Web Push).
+  # Background worker for notification (SCRUM-80 SMS, SCRUM-79 Web Push).
   # Same image, no HTTP port — runs the SMS (Termii) and push (Web Push/VAPID)
-  # send tasks off the request path. No beat.
+  # send tasks off the request path. No beat. ENABLED_MODULES=notification makes
+  # it consume exactly the notification-service queue (plus the fallback), as
+  # the service's own worker did.
   notification-celery-worker:
     <<: *fastapi-defaults
     build:
-      context: ./services/notification-service
+      context: ./backend
     container_name: maiplot-notification-celery-worker
     environment:
+      ENABLED_MODULES: notification
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://maiplot:change-me-local@postgres:5432/maiplot}
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
@@ -486,7 +503,7 @@ services:
       # token verifies.
       UNSUBSCRIBE_SECRET: ${UNSUBSCRIBE_SECRET:-change-me-to-a-long-random-unsubscribe-secret}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    command: celery -A app.celery_app worker --loglevel=INFO
+    command: celery -A maiplot.worker worker --loglevel=INFO
 
   realtor-service:
     <<: *fastapi-defaults
