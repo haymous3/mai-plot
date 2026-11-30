@@ -93,20 +93,30 @@ async def test_delivers_to_all_devices_and_marks_sent() -> None:
     row = _notif()
     web_push = InMemoryWebPushClient()
     service, notif_repo, _ = _service(
-        row=row, subs=[_sub("https://push/a"), _sub("https://push/b")], web_push=web_push
+        row=row,
+        subs=[
+            _sub("https://fcm.googleapis.com/fcm/send/a"),
+            _sub("https://fcm.googleapis.com/fcm/send/b"),
+        ],
+        web_push=web_push,
     )
 
     outcome = await service.send(row.id)
 
     assert outcome is PushOutcome.SENT
-    assert {p.endpoint for p in web_push.sent} == {"https://push/a", "https://push/b"}
+    assert {p.endpoint for p in web_push.sent} == {
+        "https://fcm.googleapis.com/fcm/send/a",
+        "https://fcm.googleapis.com/fcm/send/b",
+    }
     assert notif_repo.marked == [row.id]
 
 
 async def test_already_sent_is_noop() -> None:
     row = _notif(sent_at=datetime.now(UTC))
     web_push = InMemoryWebPushClient()
-    service, _, _ = _service(row=row, subs=[_sub("https://push/a")], web_push=web_push)
+    service, _, _ = _service(
+        row=row, subs=[_sub("https://fcm.googleapis.com/fcm/send/a")], web_push=web_push
+    )
 
     assert await service.send(row.id) is PushOutcome.ALREADY_SENT
     assert web_push.sent == []
@@ -121,7 +131,9 @@ async def test_missing_row_is_not_found() -> None:
 async def test_non_push_row_is_skipped() -> None:
     row = _notif(channel="sms")
     web_push = InMemoryWebPushClient()
-    service, _, _ = _service(row=row, subs=[_sub("https://push/a")], web_push=web_push)
+    service, _, _ = _service(
+        row=row, subs=[_sub("https://fcm.googleapis.com/fcm/send/a")], web_push=web_push
+    )
     assert await service.send(row.id) is PushOutcome.NOT_PUSH
     assert web_push.sent == []
 
@@ -137,7 +149,7 @@ async def test_no_subscriptions_is_terminal() -> None:
 
 async def test_expired_subscription_is_pruned() -> None:
     row = _notif()
-    sub = _sub("https://push/dead")
+    sub = _sub("https://fcm.googleapis.com/fcm/send/dead")
     web_push = InMemoryWebPushClient(gone_next=True)
     service, notif_repo, sub_repo = _service(row=row, subs=[sub], web_push=web_push)
 
@@ -150,15 +162,15 @@ async def test_expired_subscription_is_pruned() -> None:
 
 async def test_one_dead_one_live_delivers_and_prunes() -> None:
     row = _notif()
-    dead = _sub("https://push/dead")
-    live = _sub("https://push/live")
+    dead = _sub("https://fcm.googleapis.com/fcm/send/dead")
+    live = _sub("https://fcm.googleapis.com/fcm/send/live")
     web_push = InMemoryWebPushClient(gone_next=True)  # first call (dead) is gone
     service, notif_repo, sub_repo = _service(row=row, subs=[dead, live], web_push=web_push)
 
     outcome = await service.send(row.id)
 
     assert outcome is PushOutcome.SENT
-    assert [p.endpoint for p in web_push.sent] == ["https://push/live"]
+    assert [p.endpoint for p in web_push.sent] == ["https://fcm.googleapis.com/fcm/send/live"]
     assert sub_repo.deleted == [dead.id]
     assert notif_repo.marked == [row.id]
 
@@ -166,8 +178,45 @@ async def test_one_dead_one_live_delivers_and_prunes() -> None:
 async def test_all_transient_failures_raise_for_retry() -> None:
     row = _notif()
     web_push = InMemoryWebPushClient(fail_next=True)  # single sub, transient fail
-    service, notif_repo, _ = _service(row=row, subs=[_sub("https://push/a")], web_push=web_push)
+    service, notif_repo, _ = _service(
+        row=row, subs=[_sub("https://fcm.googleapis.com/fcm/send/a")], web_push=web_push
+    )
 
     with pytest.raises(WebPushError):
         await service.send(row.id)
     assert notif_repo.marked == []
+
+
+# --- SCRUM-257: only browser push services are ever contacted -----------------------
+
+
+async def test_refuses_to_send_to_a_non_push_service_endpoint() -> None:
+    """A subscription stored before registration was validated (or written
+    straight to the table) must still never be POSTed to. It can never be
+    delivered, so it is pruned like a dead device rather than retried."""
+    row = _notif()
+    planted = _sub("https://169.254.169.254/latest/meta-data/")
+    web_push = InMemoryWebPushClient()
+    service, notif_repo, sub_repo = _service(row=row, subs=[planted], web_push=web_push)
+
+    outcome = await service.send(row.id)
+
+    assert web_push.sent == []
+    assert outcome is PushOutcome.ALL_EXPIRED
+    assert sub_repo.deleted == [planted.id]
+    assert notif_repo.marked == []
+
+
+async def test_a_refused_endpoint_does_not_block_the_users_real_devices() -> None:
+    row = _notif()
+    planted = _sub("https://transaction-service:8000/internal")
+    live = _sub("https://fcm.googleapis.com/fcm/send/live")
+    web_push = InMemoryWebPushClient()
+    service, notif_repo, sub_repo = _service(row=row, subs=[planted, live], web_push=web_push)
+
+    outcome = await service.send(row.id)
+
+    assert outcome is PushOutcome.SENT
+    assert [p.endpoint for p in web_push.sent] == ["https://fcm.googleapis.com/fcm/send/live"]
+    assert sub_repo.deleted == [planted.id]
+    assert notif_repo.marked == [row.id]

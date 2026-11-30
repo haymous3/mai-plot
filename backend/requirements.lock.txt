@@ -220,6 +220,7 @@ redis==8.0.0
     # via maiplot-backend
 requests==2.34.2
     # via
+    #   maiplot-backend
     #   opentelemetry-exporter-otlp-proto-http
     #   pywebpush
 s3transfer==0.18.0
@@ -268,6 +269,7 @@ tzlocal==5.3.1
 urllib3==2.7.0
     # via
     #   botocore
+    #   maiplot-backend
     #   requests
     #   sentry-sdk
 uvicorn==0.48.0

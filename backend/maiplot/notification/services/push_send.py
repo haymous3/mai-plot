@@ -27,6 +27,7 @@ from maiplot.notification.adapters.web_push import (
     WebPushError,
     WebPushSubscriptionExpired,
 )
+from maiplot.notification.push_endpoints import is_allowed_push_endpoint
 from maiplot.notification.repositories.notification_repo import NotificationRepository
 from maiplot.notification.repositories.push_subscription_repo import PushSubscriptionRepository
 
@@ -89,8 +90,21 @@ class PushSendService:
 
         delivered = 0
         expired = 0
+        refused = 0
         transient = 0
         for sub in subscriptions:
+            if not is_allowed_push_endpoint(sub.endpoint):
+                # SCRUM-257: never POST to a host that is not a browser push
+                # service. Registration refuses these now, but older rows (or
+                # rows written straight to the table) skipped that check. Such a
+                # row can never be delivered, so prune it like a dead device.
+                logger.warning(
+                    "push.send.endpoint_refused",
+                    extra={"notification_id": str(notification_id), "subscription_id": str(sub.id)},
+                )
+                await self._subscriptions.soft_delete(sub.id)
+                refused += 1
+                continue
             info = PushSubscriptionInfo(endpoint=sub.endpoint, p256dh=sub.p256dh, auth=sub.auth)
             try:
                 await self._web_push.send(info, payload)
@@ -109,6 +123,7 @@ class PushSendService:
                     "notification_id": str(notification_id),
                     "delivered": delivered,
                     "expired": expired,
+                    "refused": refused,
                     "transient_failures": transient,
                 },
             )
@@ -122,9 +137,10 @@ class PushSendService:
             )
             raise WebPushError(f"all {transient} push deliveries failed transiently")
 
-        # Every subscription was dead; they're now soft-deleted. Nothing to retry.
+        # Every subscription was dead (expired, or refused as not a push service);
+        # they're now soft-deleted. Nothing to retry.
         logger.info(
             "push.send.all_expired",
-            extra={"notification_id": str(notification_id), "expired": expired},
+            extra={"notification_id": str(notification_id), "expired": expired, "refused": refused},
         )
         return PushOutcome.ALL_EXPIRED

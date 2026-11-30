@@ -171,7 +171,7 @@ async def test_dispatch_pushes_to_subscription(
     seed_push_subscription: Callable[..., UUID],
 ) -> None:
     user_id = seed_user()
-    seed_push_subscription(user_id=user_id, endpoint="https://push/device-1")
+    seed_push_subscription(user_id=user_id, endpoint="https://fcm.googleapis.com/fcm/send/device-1")
     web_push = InMemoryWebPushClient()
     service, notifications, _ = _dispatch_service(async_session, web_push)
 
@@ -184,7 +184,7 @@ async def test_dispatch_pushes_to_subscription(
     )
     await async_session.commit()
 
-    assert [p.endpoint for p in web_push.sent] == ["https://push/device-1"]
+    assert [p.endpoint for p in web_push.sent] == ["https://fcm.googleapis.com/fcm/send/device-1"]
     push_row = await notifications.get_by_id(result.push_id)  # type: ignore[arg-type]
     assert push_row is not None and push_row.sent_at is not None
 
@@ -197,7 +197,7 @@ async def test_dispatch_prunes_expired_subscription(
     seed_push_subscription: Callable[..., UUID],
 ) -> None:
     user_id = seed_user()
-    seed_push_subscription(user_id=user_id, endpoint="https://push/dead")
+    seed_push_subscription(user_id=user_id, endpoint="https://fcm.googleapis.com/fcm/send/dead")
     web_push = InMemoryWebPushClient(gone_next=True)
     service, notifications, _ = _dispatch_service(async_session, web_push)
 
@@ -210,3 +210,35 @@ async def test_dispatch_prunes_expired_subscription(
     push_row = await notifications.get_by_id(result.push_id)  # type: ignore[arg-type]
     assert push_row is not None and push_row.sent_at is None  # unsent
     assert _active_sub_count(db_engine, user_id) == 0  # dead subscription pruned
+
+
+# --- SCRUM-257: only browser push services can be registered ------------------------
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://169.254.169.254/latest/meta-data/",
+        "https://transaction-service:8000/internal",
+        "http://fcm.googleapis.com/fcm/send/abc",
+        "https://fcm.googleapis.com.evil.example/x",
+    ],
+    ids=["cloud-metadata", "internal-service", "plain-http", "lookalike-host"],
+)
+async def test_register_refuses_an_endpoint_that_is_not_a_push_service(
+    endpoint: str,
+    clean_tables: None,
+    http_client: AsyncClient,
+    db_engine: Engine,
+    seed_user: Callable[..., UUID],
+    mint_token: Callable[[UUID, str], str],
+    auth_header: Callable[[str], dict[str, str]],
+) -> None:
+    user_id = seed_user()
+    resp = await http_client.post(
+        "/notifications/push/subscriptions",
+        json={**_SUB_BODY, "endpoint": endpoint},
+        headers=auth_header(mint_token(user_id, "buyer")),
+    )
+    assert resp.status_code == 422
+    assert _active_sub_count(db_engine, user_id) == 0
