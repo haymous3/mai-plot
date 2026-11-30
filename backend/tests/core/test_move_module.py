@@ -94,9 +94,8 @@ def test_idempotent(tool: ModuleType) -> None:
     assert _rewrite(tool, once) == once
 
 
-def test_main_moves_a_service_end_to_end(tool: ModuleType, tmp_path: Path) -> None:
-    """A real run in a throwaway git repo (the first real run failed: `git rm`
-    refused the telemetry.py that `git mv` had just staged)."""
+def _demo_repo(tmp_path: Path, extra: dict[str, str] | None = None) -> None:
+    """A throwaway git repo holding one small service, demo-service."""
 
     def git(*args: str) -> None:
         subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True)
@@ -114,6 +113,7 @@ def test_main_moves_a_service_end_to_end(tool: ModuleType, tmp_path: Path) -> No
         "services/demo-service/Dockerfile": "FROM scratch\n",
         "backend/maiplot/__init__.py": "",
         "backend/tests/contract/snapshots/demo-service.json": json.dumps({"celery": None}),
+        **(extra or {}),
     }
     for relative, body in files.items():
         target = tmp_path / relative
@@ -124,6 +124,12 @@ def test_main_moves_a_service_end_to_end(tool: ModuleType, tmp_path: Path) -> No
     git("config", "user.name", "test")
     git("add", "-A")
     git("commit", "-q", "-m", "init")
+
+
+def test_main_moves_a_service_end_to_end(tool: ModuleType, tmp_path: Path) -> None:
+    """A real run in a throwaway git repo (the first real run failed: `git rm`
+    refused the telemetry.py that `git mv` had just staged)."""
+    _demo_repo(tmp_path)
 
     tool.main("demo-service", "demo", repo=tmp_path)
 
@@ -138,6 +144,27 @@ def test_main_moves_a_service_end_to_end(tool: ModuleType, tmp_path: Path) -> No
     ]
     test_file = tmp_path / "backend" / "tests" / "demo" / "test_a.py"
     assert 'patch("maiplot.demo.config.x")' in test_file.read_text(encoding="utf-8")
+
+
+def test_main_drops_empty_test_package_markers(tool: ModuleType, tmp_path: Path) -> None:
+    """Every service has tests/integration/__init__.py. Under backend/tests,
+    pytest's importlib mode names a conftest inside such a package by its
+    package path, so analytics' and notification's integration/conftest.py
+    were BOTH `integration.conftest` and the second one failed collection."""
+    _demo_repo(
+        tmp_path,
+        {
+            "services/demo-service/tests/unit/__init__.py": "",
+            "services/demo-service/tests/integration/__init__.py": "",
+            "services/demo-service/tests/integration/conftest.py": "import pytest\n",
+        },
+    )
+
+    tool.main("demo-service", "demo", repo=tmp_path)
+
+    tests = tmp_path / "backend" / "tests" / "demo"
+    assert sorted(p.relative_to(tests).as_posix() for p in tests.rglob("__init__.py")) == []
+    assert (tests / "integration" / "conftest.py").exists()
 
 
 def test_leftovers_flag_what_needs_a_human(tool: ModuleType) -> None:
