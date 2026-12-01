@@ -371,14 +371,27 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     command: celery -A app.celery_app beat --loglevel=INFO
 
+  # SCRUM-253: same container name, port and Kong upstream (loan-service:8000);
+  # the one backend image runs with ENABLED_MODULES=loan (split mode) until
+  # Phase 4 collapses the moved modules into a single api container.
   loan-service:
     <<: *fastapi-defaults
     build:
-      context: ./services/loan-service
+      context: ./backend
     container_name: maiplot-loan-service
     ports:
       - "8015:8000"
     environment:
+      # A service-level `environment:` REPLACES the anchor's (YAML merge is
+      # shallow), so the defaults are repeated here in full. Before the move
+      # this block had no DATABASE_URL / REDIS_URL / JWT_SECRET, so without
+      # docker-compose.override.yml the API fell back to localhost.
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://maiplot:change-me-local@postgres:5432/maiplot}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+      JWT_SECRET: ${JWT_SECRET:-change-me-to-a-long-random-string}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ENV: ${ENV:-local}
+      ENABLED_MODULES: loan
       # Bank partner adapter (SCRUM-76). false keeps the fake adapter; real
       # partner credentials come from BANK_<SHORT_CODE>_API_URL / _API_KEY.
       BANK_ADAPTER_ENABLED: ${BANK_ADAPTER_ENABLED:-false}
@@ -391,15 +404,18 @@ services:
       # (SCRUM-129). false wires a no-op producer (no broker needed for dev/CI).
       TX_TASKS_ENABLED: ${TX_TASKS_ENABLED:-true}
 
-  # Background worker for loan-service (SCRUM-130) — loan-service's FIRST worker.
+  # Background worker for loan (SCRUM-130) — loan-service's FIRST worker.
   # Executes the poll-pending-loan-status beat task (reconcile a delayed/dropped
   # loan.decision_ready webhook by polling the bank). No HTTP port.
+  # ENABLED_MODULES=loan makes it consume exactly the loan-service queue (plus
+  # the fallback), as the service's own worker did.
   loan-celery-worker:
     <<: *fastapi-defaults
     build:
-      context: ./services/loan-service
+      context: ./backend
     container_name: maiplot-loan-celery-worker
     environment:
+      ENABLED_MODULES: loan
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://maiplot:change-me-local@postgres:5432/maiplot}
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
@@ -410,16 +426,18 @@ services:
       # Off by default — the poller only runs where explicitly enabled.
       LOAN_POLL_ENABLED: ${LOAN_POLL_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    command: celery -A app.celery_app worker --loglevel=INFO
+    command: celery -A maiplot.worker worker --loglevel=INFO
 
-  # Beat for loan-service (SCRUM-130) — schedules the loan-status poll on the
-  # loan_poll_interval_seconds cadence.
+  # Beat for loan (SCRUM-130) — schedules the loan-status poll on the
+  # loan_poll_interval_seconds cadence. ENABLED_MODULES=loan gives it exactly
+  # loan's schedule (SPEC.beat_schedule), no other module's.
   loan-celery-beat:
     <<: *fastapi-defaults
     build:
-      context: ./services/loan-service
+      context: ./backend
     container_name: maiplot-loan-celery-beat
     environment:
+      ENABLED_MODULES: loan
       DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://maiplot:change-me-local@postgres:5432/maiplot}
       CELERY_BROKER_URL: ${CELERY_BROKER_URL:-redis://redis:6379/1}
       CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:-redis://redis:6379/1}
@@ -429,7 +447,7 @@ services:
       TX_TASKS_ENABLED: ${TX_TASKS_ENABLED:-true}
       LOAN_POLL_ENABLED: ${LOAN_POLL_ENABLED:-true}
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-    command: celery -A app.celery_app beat --loglevel=INFO
+    command: celery -A maiplot.worker beat --loglevel=INFO
 
   # SCRUM-253: same container name, port and Kong upstream
   # (notification-service:8000); the one backend image runs with

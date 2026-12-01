@@ -69,6 +69,7 @@ forbidden_modules = [
     "maiplot.migrate",
     "maiplot.analytics",
     "maiplot.notification",
+    "maiplot.loan",
 ]
 
 [[tool.importlinter.contracts]]
@@ -77,4 +78,4 @@ type = "independence"
 # Every moved module is added here as it arrives (Phase 2). When a module
 # needs another, it imports that module's `api` and the import is listed
 # under ignore_imports, so every cross-module dependency is explicit here.
-modules = ["maiplot.analytics", "maiplot.notification"]
+modules = ["maiplot.analytics", "maiplot.notification", "maiplot.loan"]
