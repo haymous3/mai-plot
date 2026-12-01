@@ -39,7 +39,7 @@ jobs:
           # Services still under services/. A service that has moved into the
           # monolith (SCRUM-253) leaves this list; its code is built and
           # smoke-tested by the build-backend job instead.
-          ALL="auth-service listing-service document-service transaction-service loan-service realtor-service"
+          ALL="auth-service listing-service document-service transaction-service realtor-service"
 
           json_array() {
             local out="[" first=1 x
@@ -371,7 +371,7 @@ jobs:
       - name: Smoke — each moved module boots alone and ships its migrations
         run: |
           set -euo pipefail
-          for module in analytics notification; do
+          for module in analytics notification loan; do
             echo "==> ENABLED_MODULES=$module"
             docker run -d --name "smoke-$module" -p 8000:8000 \
               -e ENABLED_MODULES="$module" -e OTEL_SDK_DISABLED=true maiplot-backend:ci
@@ -396,18 +396,24 @@ jobs:
               "import pathlib, maiplot.$module as m; p = pathlib.Path(m.__file__).parent; assert (p / 'alembic.ini').is_file() and (p / 'migrations' / 'env.py').is_file(), p"
             # The worker side: in the IMAGE, the worker entrypoint must register
             # every task in the module's snapshot and route it to the module's
-            # old queue (other modules send_task by those names and queues).
+            # old queue (other modules send_task by those names and queues), and
+            # `celery -A maiplot.worker beat` must schedule exactly the
+            # snapshot's beat entries (loan is the first moved module with its
+            # own beat container).
             tasks=$(python3 -c "import json; c = json.load(open('backend/tests/contract/snapshots/$module-service.json'))['celery']; print(' '.join(c['tasks']) if c else '')")
+            beat=$(python3 -c "import json; c = json.load(open('backend/tests/contract/snapshots/$module-service.json'))['celery']; print(json.dumps({k: v['task'] for k, v in ((c or {}).get('beat') or {}).items()}))")
             if [ -n "$tasks" ]; then
-              docker run --rm -w / -e ENABLED_MODULES="$module" -e TASKS="$tasks" -e QUEUE="$module-service" \
+              docker run --rm -w / -e ENABLED_MODULES="$module" -e TASKS="$tasks" -e QUEUE="$module-service" -e BEAT="$beat" \
                 maiplot-backend:ci python -c "
-          import os
+          import json, os
           from maiplot.worker import celery_app
           for name in os.environ['TASKS'].split():
               assert name in celery_app.tasks, f'{name} not registered'
               queue = celery_app.amqp.router.route({}, name)['queue'].name
               assert queue == os.environ['QUEUE'], f'{name} -> {queue}'
-          print('worker: %d tasks on %s' % (len(os.environ['TASKS'].split()), os.environ['QUEUE']))
+          beat = {entry: c['task'] for entry, c in celery_app.conf.beat_schedule.items()}
+          assert beat == json.loads(os.environ['BEAT']), beat
+          print('worker: %d tasks on %s; beat %s' % (len(os.environ['TASKS'].split()), os.environ['QUEUE'], sorted(beat)))
           "
             fi
           done
